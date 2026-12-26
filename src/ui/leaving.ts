@@ -1,4 +1,4 @@
-import { Context, Effect, Exit, Option, Schema, SchemaTransformation, Scope } from "effect"
+import { Array as Arr, Context, Effect, Exit, Option, Schema, SchemaTransformation, Scope } from "effect"
 import { Command, Component, Router, Subscription, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LeavingInside, LeavingKey, Unsaved } from "./unsaved.ts"
@@ -24,8 +24,11 @@ const LastFocus = Schema.declare((_): _ is LastFocus => true, {
     )
 })
 
+/** What all the forms report, together. */
+const Together = Schema.Struct({ ...Unsaved.fields, refused: Schema.Array(Schema.String) })
+
 const LeavingMessage = UiSchema.TaggedEnum({
-  Reported: { unsaved: Unsaved },
+  Reported: { unsaved: Together },
   Asked: { target: Target },
   Withdrawn: {},
   ClickedStay: {},
@@ -37,8 +40,10 @@ const LeavingMessage = UiSchema.TaggedEnum({
 const Events = UiSchema.TaggedEnum({ Closed: {}, Stayed: {} })
 
 const Model = Schema.Struct({
-  unsaved: Unsaved,
+  unsaved: Together,
   target: Schema.UndefinedOr(Target),
+  /** The forms refused before people wanted to leave, and not saved again since: nobody waits for those. */
+  refusedBefore: Schema.Array(Schema.String),
   discarded: Schema.Finite,
   last: LastFocus
 })
@@ -180,7 +185,7 @@ export const Leaving = Html.component({
           unsaved: {
             dirty: forms.some(({ dirty }) => dirty),
             saving: forms.some(({ saving }) => saving),
-            refused: forms.some(({ refused }) => refused)
+            refused: forms.flatMap(({ refused }) => refused ?? [])
           }
         })
     }
@@ -191,8 +196,9 @@ export const Leaving = Html.component({
   restore: false
 }).make({
   init: () => ({
-    unsaved: { dirty: false, saving: false, refused: false },
+    unsaved: { dirty: false, saving: false, refused: [] },
     target: undefined,
+    refusedBefore: [],
     discarded: 0,
     last: { element: undefined }
   }),
@@ -205,12 +211,20 @@ export const Leaving = Html.component({
   update: {
     Reported: ($, { unsaved }) => {
       const { target } = $.model
-      if (target === undefined || unsaved.dirty || unsaved.saving || unsaved.refused) return $.evolve({ unsaved })
+      const refusedBefore = Arr.intersection($.model.refusedBefore, unsaved.refused)
+      const refused = unsaved.refused.length > refusedBefore.length
+      if (target === undefined || unsaved.dirty || unsaved.saving || refused) {
+        return $.evolve({ unsaved, refusedBefore })
+      }
       const gone = $.evolve({ unsaved, target: undefined })
       return isClose(target) ? gone.emit(Events.Closed()) : gone.run(Retry.make({ attempt: target }))
     },
     Asked: ($, { target }) => {
-      if (isHeld($.model)) return $.evolve({ target })
+      const { refusedBefore, target: waiting, unsaved } = $.model
+      // Another link while they wait: what was refused meanwhile still counts.
+      if (isHeld($.model)) {
+        return $.evolve({ target, refusedBefore: waiting === undefined ? unsaved.refused : refusedBefore })
+      }
       return isClose(target) ? $.emit(Events.Closed()) : $.run(Retry.make({ attempt: target }))
     },
     Withdrawn: ($) => isClose($.model.target) ? $.evolve({ target: undefined }) : $.model,

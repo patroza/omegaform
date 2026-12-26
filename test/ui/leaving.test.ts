@@ -20,10 +20,15 @@ const AppRoute = Route.union({
 })
 
 let answer = Deferred.makeUnsafe<void, OmegaForm.Rejected>()
+let addressAnswer = Deferred.makeUnsafe<void, OmegaForm.Rejected>()
 let history = Router.memoryHistory("/edit")
 
 class SaveProfile extends Command.Service<SaveProfile>()("SaveProfile", { error: OmegaForm.Rejected }) {
   static readonly layer = this.toLayer(() => Effect.suspend(() => Deferred.await(answer)))
+}
+
+class SaveAddress extends Command.Service<SaveAddress>()("SaveAddress", { error: OmegaForm.Rejected }) {
+  static readonly layer = this.toLayer(() => Effect.suspend(() => Deferred.await(addressAnswer)))
 }
 
 const form = OmegaForm.init()
@@ -31,7 +36,9 @@ const Profile = Schema.Struct({ name: Schema.NonEmptyString, nick: Schema.NullOr
 const ProfileForm = form.make("ProfileForm", Profile, {
   save: () => SaveProfile.make()
 })
-const AddressForm = form.make("AddressForm", Schema.Struct({ city: Schema.NonEmptyString }))
+const AddressForm = form.make("AddressForm", Schema.Struct({ city: Schema.NonEmptyString }), {
+  save: () => SaveAddress.make()
+})
 
 const Rename = Html.component({
   name: "Rename",
@@ -97,7 +104,11 @@ const EditPage = Html.component({
                 address
                   ? AddressForm.Form(h, {
                       props: { initial: { city: "London" } },
-                      view: ({ root }) => root(h.form).children(AddressForm.Input(h, "city"))
+                      view: ({ root, submit }) =>
+                        root(h.form).children(
+                          AddressForm.Input(h, "city"),
+                          submit(h.button).children("Save address")
+                        )
                     })
                   : null,
                 asking
@@ -166,6 +177,7 @@ const NestedPage = Html.component({
 const layers = Layer.mergeAll(
   TestHost.layer(),
   SaveProfile.layer,
+  SaveAddress.layer,
   Layer.unwrap(Effect.sync(() => {
     history = Router.memoryHistory("/")
     return Router.memory({ routes: AppRoute, history })
@@ -176,6 +188,7 @@ layer(layers, { buildPerTest: true })("Leaving", (it) => {
   const open = (props = { goesOnSave: false, closesOnSave: false }) =>
     Effect.suspend(() => {
       answer = Deferred.makeUnsafe()
+      addressAnswer = Deferred.makeUnsafe()
       return Effect.andThen(Router.Router.use((router) => router.push(AppRoute.Edit())), HtmlPlay.make(EditPage, props))
     })
   const at = () => history.entries()[history.index()]
@@ -290,6 +303,48 @@ layer(layers, { buildPerTest: true })("Leaving", (it) => {
       expect(at()).toBe("/edit")
       yield* play.click(discard)
       expect(at()).toBe("/list")
+    }))
+
+  it.effect("waits for the save, then goes, although another form was refused before", () =>
+    Effect.gen(function*() {
+      const play = yield* open()
+      // Refused, and clean: nobody loses anything here.
+      yield* play.click(button("Save address"))
+      yield* Deferred.fail(addressAnswer, new OmegaForm.Rejected({ errors: [{ path: "city", message: "unknown" }] }))
+      yield* play.type(name, "Grace")
+      yield* play.click(button("Save"))
+      yield* play.click(button("List"))
+      yield* Deferred.succeed(answer, undefined)
+      yield* play.expect(question).toHaveCount(0)
+      expect(at()).toBe("/list")
+    }))
+
+  it.effect("asks for a refusal during the wait, also when another link is followed after it", () =>
+    Effect.gen(function*() {
+      const play = yield* open()
+      yield* play.click(button("Save"))
+      yield* play.click(button("Save address"))
+      yield* play.click(button("List"))
+      yield* Deferred.fail(answer, refusal)
+      yield* play.click(button("List"))
+      yield* play.expect(question).toHaveCount(0)
+      yield* Deferred.succeed(addressAnswer, undefined)
+      yield* play.expect(question).toHaveCount(1)
+      expect(at()).toBe("/edit")
+    }))
+
+  it.effect("asks when a form refused before is refused again", () =>
+    Effect.gen(function*() {
+      const play = yield* open()
+      yield* play.click(button("Save"))
+      yield* Deferred.fail(answer, refusal)
+      answer = Deferred.makeUnsafe()
+      yield* play.click(button("Save"))
+      yield* play.click(button("List"))
+      yield* play.expect(question).toHaveCount(0)
+      yield* Deferred.fail(answer, refusal)
+      yield* play.expect(question).toHaveCount(1)
+      expect(at()).toBe("/edit")
     }))
 
   it.effect("waits for the save, then asks when something else isn't saved", () =>

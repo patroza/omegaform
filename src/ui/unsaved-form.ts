@@ -39,7 +39,11 @@ export const Unsaved = Html.component({
     leaving: {
       provider: LeavingKey,
       optional: true,
-      report: (_model, { dirty, refused = false, saving = false }) => ({ dirty, saving, refused }),
+      report: (_model, { dirty, refused, saving = false }, id) => ({
+        dirty,
+        saving,
+        refused: refused === true ? id("leaving") : undefined
+      }),
       onChange: () => Message.DiscardedChanges()
     }
   }
