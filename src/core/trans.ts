@@ -55,8 +55,6 @@ export interface MessageParams {
   readonly "validation.date.max": { readonly maximum: string; readonly isExclusive: boolean }
   readonly "validation.time.expected": Record<never, never>
   readonly "validation.email.invalid": Record<never, never>
-  /** A message a check of the schema writes itself, as it is written there. */
-  readonly "validation.schema": { readonly message: string }
 }
 
 export type MessageKey = keyof MessageParams
@@ -72,7 +70,8 @@ export type ValidationKey = Extract<MessageKey, `validation.${string}`>
  *   "form.optional": "opzionale",
  *   "form.clear": ({ label }) => `Svuota ${label}`,
  *   "signup.fields.name": "Nome",
- *   "general.fields.people.city": "Città"
+ *   "general.fields.people.city": "Città",
+ *   "signup.errors.taken": ({ email }) => `${email} ha già un account`
  * }
  * ```
  */
@@ -83,6 +82,11 @@ export type Messages = {
       : string | ((params: MessageParams[K]) => string)
 } & {
   readonly [key: `${string}.fields.${string}`]: string | undefined
+} & {
+  readonly [key: `${string}.errors.${string}`]:
+    | string
+    | ((params: Readonly<Record<string, string | number>>) => string)
+    | undefined
 }
 
 /** Either a translator function (for i18n libraries) or a typed dictionary of overrides. */
