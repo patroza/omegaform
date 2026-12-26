@@ -125,10 +125,8 @@ const readItems = (item: FieldMeta, values: ReadonlyArray<string | File>): unkno
   return items.length === 0 ? undefined : Arr.dedupe(items)
 }
 
-const hasField = (row: Node, sent: Sent): boolean => {
-  for (const key of sent.inside.keys()) if (lookup(row, key) !== undefined) return true
-  return false
-}
+/** Whether a name in the post is one of `row`, also when what it says is empty. */
+const isDrawn = (row: Node, sent: Sent) => [...sent.inside.keys()].some((key) => lookup(row, key) !== undefined)
 
 const readRows = (list: ArrayNode, held: unknown, sent: Sent): unknown => {
   const before: ReadonlyArray<unknown> = Array.isArray(held) ? held : []
@@ -141,11 +139,10 @@ const readRows = (list: ArrayNode, held: unknown, sent: Sent): unknown => {
     if (row === undefined || (found === undefined && isNew)) break
     if (found === undefined) continue
     const read = readNode(row, rows[index], found)
-    const isBlank = read === undefined && isNew && !isLeaf(row)
-    // No name in it is of the schema.
-    if (isBlank && !hasField(row, found)) break
-    // People left it blank, and others may follow it.
-    const value = isBlank ? row.type === "array" ? [] : {} : read
+    const isBlank = read === undefined && rows[index] === undefined && !isLeaf(row)
+    if (isBlank && isNew && !isDrawn(row, found)) break
+    // A row left blank is still a row: its fields say what they need, and others may follow it.
+    const value = isBlank && row.nullable === false && isDrawn(row, found) ? row.type === "array" ? [] : {} : read
     if (!Object.is(value, rows[index]) || isNew) rows[index] = value === undefined ? write(row, undefined, "", value) : value
   }
   return Equal.equals(rows, before) ? held : rows

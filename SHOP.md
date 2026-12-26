@@ -20,7 +20,6 @@ Only here:
 
 - The types `AnyRenderer`, `Base`, `Builtins`, `Merge` and `TextInputs` are exported, so an app can write down its base.
 - `OmegaForm.read` leaves out unfilled rows when the form does.
-- `OmegaForm.read` keeps the rows after a new one left blank. This is a repair for `form/draw-posted`.
 - `test/ui/joined.test.ts`.
 
 ## How the conflicts were joined
