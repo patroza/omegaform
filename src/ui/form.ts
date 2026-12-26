@@ -531,8 +531,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
           onFailure: ({ errors }) => FormMessage.Refused({ errors })
         })),
       ClickedReset: ($) => $.evolve(restarted(resetSession($.model.session))),
+      // While it saves, what people would discard may already be on the server.
       DiscardedChanges: ($) =>
-        $.props.askBeforeLeaving === false ? $.model : $.evolve(restarted(resetSession($.model.session))),
+        $.props.askBeforeLeaving === false || $.model.saving ? $.model : $.evolve(restarted(resetSession($.model.session))),
       ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session))),
       Saved: ($, { result }) => {
         const { sent, session } = $.model

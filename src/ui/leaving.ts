@@ -33,13 +33,10 @@ const Model = Schema.Struct({
   unsaved: Unsaved,
   target: Schema.UndefinedOr(Target),
   discarded: Schema.Finite,
-  /** People chose to discard, and the forms haven't reset yet. */
-  released: Schema.Boolean,
   last: LastFocus
 })
 
-const isHeld = ({ released, target, unsaved }: typeof Model.Type) =>
-  !released && (unsaved.dirty || unsaved.saving || target !== undefined)
+const isHeld = ({ target, unsaved }: typeof Model.Type) => unsaved.dirty || unsaved.saving || target !== undefined
 
 const listen = <E extends Event>(target: EventTarget, name: string, listener: (event: E) => void) => {
   // SAFETY: each caller names the event its listener takes.
@@ -51,8 +48,8 @@ const listen = <E extends Event>(target: EventTarget, name: string, listener: (e
 }
 
 const remember = (last: LastFocus, target: EventTarget | null | undefined) => {
-  // Only the `<form>` of an OmegaForm has it: a question drawn in a `<form method="dialog">` doesn't count.
-  if (target instanceof HTMLElement && target.closest("form[novalidate]") !== null) last.element = target
+  // A question drawn in a `<form method="dialog">` doesn't count.
+  if (target instanceof HTMLElement && target.closest("form:not([method=dialog])") !== null) last.element = target
 }
 
 // The router is optional: an app without one can still lose a tab or a dialog. `direct`, because a Stream drops what
@@ -123,7 +120,7 @@ export type LeavingParts = {
   readonly question: View.Part<"div", []>
   /** The button that stays: `stay(h.button).children("Keep editing")`. The focus goes back to the form. */
   readonly stay: View.Part<"button", []>
-  /** The button that resets the forms and goes on to where people wanted. */
+  /** The button that resets the forms and goes on to where people wanted, once all of them are clean. */
   readonly discard: View.Part<"button", []>
 }
 
@@ -190,7 +187,6 @@ export const Leaving = Html.component({
     unsaved: { dirty: false, saving: false, refused: false },
     target: undefined,
     discarded: 0,
-    released: false,
     last: { element: undefined }
   }),
   onPropsChange: (now, before) => {
@@ -202,9 +198,8 @@ export const Leaving = Html.component({
   update: {
     Reported: ($, { unsaved }) => {
       const { target } = $.model
-      const next = { unsaved, released: false }
-      if (target === undefined || unsaved.dirty || unsaved.saving || unsaved.refused) return $.evolve(next)
-      const gone = $.evolve({ ...next, target: undefined })
+      if (target === undefined || unsaved.dirty || unsaved.saving || unsaved.refused) return $.evolve({ unsaved })
+      const gone = $.evolve({ unsaved, target: undefined })
       return isClose(target) ? gone.emit(Events.Closed()) : gone.run(Retry.make({ attempt: target }))
     },
     Asked: ($, { target }) => {
@@ -214,24 +209,20 @@ export const Leaving = Html.component({
     Withdrawn: ($) => isClose($.model.target) ? $.evolve({ target: undefined }) : $.model,
     ClickedStay: ($) =>
       $.evolve({ target: undefined }).run(FocusBack.make({ last: $.model.last })).emit(Events.Stayed()),
+    // The target stays until every form reports that it is clean. One that can't leaves the question where it is.
     ClickedDiscard: ($) => {
       const { discarded, target, unsaved } = $.model
-      // While a form saves, what people would discard may already be on the server.
       if (target === undefined || unsaved.saving) return $.model
-      const gone = $.evolve({ target: undefined, discarded: discarded + 1, released: true })
-      if (isClose(target)) return gone.emit(Events.Closed())
-      // A link leaves the page under the dialog too: one answer for both.
-      const both = $.reads.above === undefined ? gone : gone.send(LeavingKey, LeavingInside.DiscardedInside())
-      return both.run(Retry.make({ attempt: target }))
+      // A link leaves the page under the dialog too: one answer for both, and it comes back down from the top.
+      return isClose(target) || $.reads.above === undefined
+        ? $.evolve({ discarded: discarded + 1 })
+        : $.send(LeavingKey, LeavingInside.DiscardedInside())
     },
-    DiscardedInside: ($) => {
-      // While a form here saves, it holds the link itself, and asks if the save is refused.
-      if ($.model.unsaved.saving) return $.model
-      const gone = $.evolve({ discarded: $.model.discarded + 1, released: true })
-      return $.reads.above === undefined ? gone : gone.send(LeavingKey, LeavingInside.DiscardedInside())
-    },
-    // The forms reset, and the link goes on once they have.
-    DiscardedAbove: ($) => $.model.unsaved.saving ? $.model : $.evolve({ discarded: $.model.discarded + 1 })
+    DiscardedInside: ($) =>
+      $.reads.above === undefined
+        ? $.evolve({ discarded: $.model.discarded + 1 })
+        : $.send(LeavingKey, LeavingInside.DiscardedInside()),
+    DiscardedAbove: ($) => $.evolve({ discarded: $.model.discarded + 1 })
   },
   subscriptions: ({ model }) => isHeld(model) ? [hold(model.last)] : [],
   parts: (p, { target, unsaved }): LeavingParts => ({
