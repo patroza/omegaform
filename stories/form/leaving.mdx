@@ -33,7 +33,7 @@ OmegaForm.Leaving(h, {
 Make each page a component: then only the layout is drawn again, at the first change and not on each key. `Leaving` can also go around a single form.
 
 - `asking` is `true` when someone wants to leave and would lose changes. The question, its words and its place are yours.
-- `stay` changes nothing, and the focus goes back to the field people were in. Escape does the same inside `question`.
+- `stay` changes nothing, and the focus goes back to the field people were in, if it is in a `<form>`. Escape does the same inside `question`.
 - `discard` resets the forms and goes on to where people wanted, once all of them are clean.
 
 A form with nothing to lose, such as a search, says so: nobody is asked for it, and `discard` leaves it alone.

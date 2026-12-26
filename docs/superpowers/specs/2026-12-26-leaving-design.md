@@ -52,6 +52,7 @@ An app moves form by form, and has editors that never become an OmegaForm. `Omeg
 - The form reports `dirty`, `saving` and `refused` to an optional shared key. Without a `Leaving` above, nothing is computed and `Leaving` isn't in the bundle.
 - One hold for all the forms: `router.block`, which `BrowserRouter` turns into the browser's warning too. Without a router, a `beforeunload` listener.
 - The router is looked up when the hold starts, so its lack isn't an error of the compiler: an app without one still keeps the tab and the dialog.
+- The last focused field is an element, so the server sends `null` for it. Without a JSON form, the browser would build everything under `Leaving` again.
 - The hold is a `Subscription.direct`. A Stream drops what waits in its queue when it stops, and a page that navigates right after its save stayed where it was.
 
 A small form, minified and with gzip: 152,307 bytes before, 152,551 with this change and no `Leaving`, 155,991 with it.
