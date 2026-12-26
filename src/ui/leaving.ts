@@ -1,4 +1,4 @@
-import { Context, Effect, Exit, Option, Schema, Scope } from "effect"
+import { Context, Effect, Exit, Option, Schema, SchemaTransformation, Scope } from "effect"
 import { Command, Component, Router, Subscription, UiSchema, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LeavingInside, LeavingKey, Unsaved } from "./unsaved.ts"
@@ -15,7 +15,14 @@ interface LastFocus {
   element: HTMLElement | undefined
 }
 
-const LastFocus = Schema.declare((_): _ is LastFocus => true)
+// Sent as `null`: a state that isn't JSON would make the browser build all that is under `Leaving` again.
+const LastFocus = Schema.declare((_): _ is LastFocus => true, {
+  toCodecJson: () =>
+    Schema.link<LastFocus>()(
+      Schema.Null,
+      SchemaTransformation.transform({ decode: (): LastFocus => ({ element: undefined }), encode: () => null })
+    )
+})
 
 const LeavingMessage = UiSchema.TaggedEnum({
   Reported: { unsaved: Unsaved },
