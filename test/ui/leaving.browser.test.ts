@@ -68,7 +68,11 @@ const DialogPage = Html.component({
       view: ({ asking, discard, question, stay }) =>
         Dialog(h, {
           props: { open: state !== "closed", modal: true },
-          onEmit: { RequestedClose: () => Message.AskedToClose() },
+          onEmit: {
+            RequestedOpen: () => undefined,
+            RequestedClose: () => Message.AskedToClose(),
+            Settled: () => undefined
+          },
           view: (dialog) =>
             h.div(
               dialog.portal(h.div)?.children(
