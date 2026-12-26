@@ -23,13 +23,21 @@ import {
 } from "../core/session.ts"
 import type { Holds, Initial, Listed, RootDraft, Tagged, TagOf } from "../core/shape.ts"
 import { type FormState, indexPath, isDirty, rejections, rowPath, rows, saved, unfilled } from "../core/state.ts"
-import { mergeTrans, resolveTrans, type TransInput } from "../core/trans.ts"
+import { mergeTrans, resolveTrans, type Trans, type TransInput } from "../core/trans.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
 import { type Classes, marked, replaceable } from "./classes.ts"
 import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
 
-const Errors = Schema.Array(Schema.Struct({ path: Schema.String, message: Schema.String }))
+const Errors = Schema.Array(Schema.Struct({
+  path: Schema.String,
+  /** What people read, unless `trans` has a text for `key`. */
+  message: Schema.String,
+  /** Looked up in `trans`, for a form in several languages. In a dictionary it needs `.errors.` in it. */
+  key: Schema.optionalKey(Schema.String),
+  /** The values the translation puts in its text. */
+  params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite])))
+}))
 
 /**
  * The error `save` fails with when the server rejects the values. An error with a field path is shown on that field
@@ -41,7 +49,7 @@ const Errors = Schema.Array(Schema.Struct({ path: Schema.String, message: Schema
  * new OmegaForm.Rejected({
  *   errors: [
  *     { path: "", message: "Your account was not created" },
- *     { path: "people.0.email", message: "This address already has an account" }
+ *     { path: "people.0.email", message: "This address already has an account", key: "signup.errors.taken" }
  *   ]
  * })
  * ```
@@ -68,7 +76,7 @@ export type FormProps<E> = {
    * place of `initial`.
    */
   readonly from?: Posted | undefined
-  /** Same as in `init`, for changing the language while the page is open. It overrides `init`. */
+  /** The messages of this form. They override the ones of `extend` and `init`. */
   readonly trans?: TransInput | undefined
 }
 
@@ -336,13 +344,27 @@ const FocusRow = Command.make(
     )
 )
 
+/** To the form, the provider of any app. */
+export type PageProvider = Component.SharedKey<"OmegaForm.page", unknown>
+
+/** The texts that come from a provider of the app: see `pageFrom`. */
+export interface PageTexts {
+  readonly reads: { readonly page: { readonly provider: PageProvider; readonly optional: true } }
+  readonly trans: (reads: { readonly page: unknown }) => Trans | undefined
+}
+
+export type FormOptions<T, A, R> = Texts & {
+  readonly save?: SaveWith<T, A, R> | undefined
+  readonly page?: PageTexts | undefined
+}
+
 export const formFor = <const Name extends string, T, E, A = T, R = never>(
   name: Name,
   schema: Schema.Codec<T, E>,
-  options: Texts & { readonly save?: SaveWith<T, A, R> | undefined },
+  options: FormOptions<T, A, R>,
   classes: Classes
 ) => {
-  const { save } = options
+  const { page, save } = options
   const baseTrans = resolveTrans(options.trans)
   const root = describe(schema)
   const decoder = decoderFor(issuesFor(schema))
@@ -369,14 +391,18 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   const share = (
     { missing, rejected, removed, saving, session }: typeof FormModel.Type,
     collected: ReadonlyArray<Report>,
-    { from, trans: override }: FormProps<E>
+    { from, trans: override }: FormProps<E>,
+    reads: { readonly page: unknown }
   ): Shared => {
-    const trans = mergeTrans(resolveTrans(override), baseTrans)
+    const trans = mergeTrans(resolveTrans(override), page === undefined ? baseTrans : page.trans(reads))
     const fields = fieldsIn(session.state, collected)
     const whole = new Set(session.shown.length === 0 ? [] : fields.map(({ path }) => path))
     const known = [
       ...session.shown.map((issue) => formatIssue(issue, trans, !whole.has(issue.path))),
-      ...rejections(session.state, rejected)
+      ...rejections(session.state, rejected).map(({ key, message, params, path }) => ({
+        path,
+        message: (key === undefined ? undefined : trans?.(key, params)) ?? message
+      }))
     ]
     const unfilledNow = missing.length > 0 || session.isValid === true ? missingIn(session.state, collected) : []
     const reported = Arr.intersection(unfilledNow, missing)
@@ -435,8 +461,10 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     model: Schema.Struct({ ...FormModel.fields, session: sessionSchema<ValidationIssue>(root) }),
     message: FormMessage,
     events: Events,
+    // SAFETY: only `page.trans` looks at what it reads. Without `page`, `reads` isn't even there.
+    reads: (page?.reads ?? {}) as PageTexts["reads"],
     shares: {
-      value: ({ collected, model, props }): Shared => share(model, collected, props),
+      value: ({ collected, model, props, reads }): Shared => share(model, collected, props, reads),
       receives: ["ChangedField", "LeftField", "AddedRow", "RemovedRow", "AddedStruct", "RemovedStruct"],
       collects: { schema: Report }
     },
@@ -554,7 +582,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     },
     parts: (p, model): FormParts<T, E> => {
       const { saving, session } = model
-      const form = share(model, p.collected, p.props)
+      const form = share(model, p.collected, p.props, p.reads)
       const { rowKeys } = session.state
       const { class: shared, ...mark } = marked(classes, "submit")
       const submit = p.part("button", (b) =>

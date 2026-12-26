@@ -7,6 +7,7 @@ description: Use when writing, changing or reviewing a form built with @omega-ef
 
 What TypeScript and oxlint do not check. For the rest, follow the types and run both.
 
+- **What forms share:** Put `wrapper`, `errors`, `classes` and `inputs` in one base with `OmegaForm.extend`, and make forms from it. A group of forms that needs more extends that base. A form that shares nothing uses `OmegaForm.make`.
 - **Saving:** Put saving in `save`, not in the page. Always finish with success or `Rejected`. Set a timeout on every request.
 - **Success message:** Keep a `role="status"` element on the page even when empty. Clear it on each submit. If you replace the form, move focus to the confirmation.
 - **Another record or version:** Change `key` on `Form`. A new `initial` alone does nothing.
@@ -16,4 +17,4 @@ What TypeScript and oxlint do not check. For the rest, follow the types and run 
 - **Steps:** Use one `make` per step, without `save`. Store answers in the page and pass them back encoded as `initial`. Always end with a review step: a form on the full schema with `save` and no `Input`. Show every answer as text (mask secrets) with a button to edit each step.
 - **Files:** Do not use `accept`. It hides files without explaining why. Check type and size in the schema with messages that say how to fix errors. Write the limits in `hint`.
 - **Without JavaScript:** On a page drawn on the server, read the browser's own post with `OmegaForm.read(form, data)`. Declare passwords as `Schema.Redacted`, so they never go back to the page. Avoid `autocomplete`, `autocompletemultiple` and `multiple`, which need JavaScript.
-- **Languages:** If the language can change while the page is open, pass `trans` in `props` on `Form`, not `init`. Label keys have no row numbers: `people.0.city` uses `<namespace>.fields.people.city`.
+- **Languages:** Define each form once. In `extend`, set `trans: { from, texts }`: `from` is the provider the app already shares its language with, `texts` turns what it shares into messages. Give the errors of `Rejected` a `key` and `params`, with an English `message`. Label keys have no row numbers: `people.0.city` uses `<namespace>.fields.people.city`.
