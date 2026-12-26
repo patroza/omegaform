@@ -19,6 +19,7 @@ import type { Session } from "./session.ts"
 import type { Initial } from "./shape.ts"
 import { change, init, submit, unfilled } from "./state.ts"
 import { parseTime } from "./time.ts"
+import { removeUnfilled, withoutUnfilled } from "./unfilled.ts"
 import { type FieldError, issuesFor, type ValidationIssue } from "./validate.ts"
 
 /**
@@ -124,6 +125,11 @@ const readItems = (item: FieldMeta, values: ReadonlyArray<string | File>): unkno
   return items.length === 0 ? undefined : Arr.dedupe(items)
 }
 
+const hasField = (row: Node, sent: Sent): boolean => {
+  for (const key of sent.inside.keys()) if (lookup(row, key) !== undefined) return true
+  return false
+}
+
 const readRows = (list: ArrayNode, held: unknown, sent: Sent): unknown => {
   const before: ReadonlyArray<unknown> = Array.isArray(held) ? held : []
   const rows = before.slice()
@@ -134,9 +140,12 @@ const readRows = (list: ArrayNode, held: unknown, sent: Sent): unknown => {
     const isNew = index >= Math.max(rows.length, list.elements.length)
     if (row === undefined || (found === undefined && isNew)) break
     if (found === undefined) continue
-    const value = readNode(row, rows[index], found)
+    const read = readNode(row, rows[index], found)
+    const isBlank = read === undefined && isNew && !isLeaf(row)
     // No name in it is of the schema.
-    if (value === undefined && isNew && !isLeaf(row)) break
+    if (isBlank && !hasField(row, found)) break
+    // People left it blank, and others may follow it.
+    const value = isBlank ? row.type === "array" ? [] : {} : read
     if (!Object.is(value, rows[index]) || isNew) rows[index] = value === undefined ? write(row, undefined, "", value) : value
   }
   return Equal.equals(rows, before) ? held : rows
@@ -213,8 +222,10 @@ const withoutText = (issue: ValidationIssue): ValidationIssue =>
 
 const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
   const root = describe(schema)
-  const validate = issuesFor(schema)
-  return (entries: PostedEntries, initial: unknown): Read<unknown> => {
+  const strict = issuesFor(schema)
+  const lenient = withoutUnfilled(strict)
+  return (entries: PostedEntries, initial: unknown, leavesOutUnfilled: boolean): Read<unknown> => {
+    const validate = leavesOutUnfilled ? lenient : strict
     const sent = sentIn(entries)
     const start = init(root, initial)
     const state = change(root, start, "", readNode(root, start.draft, sent))
@@ -238,7 +249,12 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
       session: { state: submit({ ...state, draft: kept.value, baseline }), shown, isValid: shown.length === 0 }
     }
     return Result.isSuccess(result) && unseen.length === 0
-      ? { ok: true, value: result.success, state: posted }
+      ? {
+          ok: true,
+          value: result.success,
+          // The errors of a refused save name the rows it got.
+          state: leavesOutUnfilled ? { ...posted, session: removeUnfilled(root, posted.session) } : posted
+        }
       : { ok: false, state: posted }
   }
 })
@@ -263,7 +279,7 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
  * ```
  */
 export const read = <T, E>(
-  form: { readonly schema: Schema.Codec<T, E> },
+  form: { readonly schema: Schema.Codec<T, E>; readonly unfilledRows?: "leaveOut" | undefined },
   data: PostedEntries,
   options?: {
     /**
@@ -273,4 +289,4 @@ export const read = <T, E>(
   }
 ): Read<T> =>
   // SAFETY: the reader of a schema decodes with that schema.
-  readerFor(form.schema)(data, options?.initial) as Read<T>
+  readerFor(form.schema)(data, options?.initial, form.unfilledRows === "leaveOut") as Read<T>
