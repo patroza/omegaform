@@ -8,7 +8,9 @@ import { type FieldError, formatIssue, issuesFor, validatorFor, type Trans } fro
 const NonEmpty255 = Schema.NonEmptyString.check(Schema.isMaxLength(255))
 
 // Shows the key and what came with it, so a test sees what reached the translator.
-const keys: Trans = (key, params) => params === undefined ? key : `${key} ${JSON.stringify(params)}`
+// The messages a schema writes itself stay as they are.
+const keys: Trans = (key, params) =>
+  key === "validation.schema" ? undefined : params === undefined ? key : `${key} ${JSON.stringify(params)}`
 
 const errorsOf = <T, E>(schema: Schema.Codec<T, E>, draft: unknown, trans: Trans = keys): ReadonlyArray<FieldError> => {
   const result = validatorFor(schema, trans)(draft)
@@ -286,6 +288,21 @@ describe("the length of a list", () => {
   ] as const)("is about rows only when asked: %s", (_, list, held, asRows, whole) => {
     assert.deepStrictEqual(listed(list, held, true), [{ path: "list", message: asRows }])
     assert.deepStrictEqual(listed(list, held, false), [{ path: "list", message: whole }])
+  })
+
+  it("lets a translator replace what the schema says itself", () => {
+    const schema = Schema.Struct({
+      name: Schema.String.check(Schema.isMinLength(3, { message: "Too short!" })),
+      tags: Schema.Array(Schema.String).check(
+        Schema.makeFilter((tags) => new Set(tags).size === tags.length || "names a tag twice")
+      )
+    })
+    const italian: Trans = (key, params) =>
+      key === "validation.schema" && params?.["message"] === "names a tag twice" ? "Un tag è doppio" : undefined
+    assert.deepStrictEqual(errorsOf(schema, { name: "A", tags: ["a", "a"] }, italian), [
+      { path: "name", message: "Too short!" },
+      { path: "tags", message: "Un tag è doppio" }
+    ])
   })
 
   it("tells a translator how many rows are missing", () => {

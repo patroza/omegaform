@@ -74,13 +74,13 @@ const english = {
     isExclusive === true ? `Enter a date before ${spoken(maximum)}` : `Enter ${spoken(maximum)} or earlier`,
   "validation.time.expected": () => "Enter a time like 14:30",
   "validation.email.invalid": () => "Enter an email address like name@example.com"
-} satisfies { readonly [K in ValidationKey]: (params: Params) => string }
+} satisfies { readonly [K in Exclude<ValidationKey, "validation.schema">]: (params: Params) => string }
 
 type IssueText =
-  | { readonly key: ValidationKey; readonly params?: Params; readonly rows?: RowsText }
+  | { readonly key: keyof typeof english; readonly params?: Params; readonly rows?: RowsText }
   | { readonly message: string }
 
-const say = (key: ValidationKey, params?: Params): IssueText => params === undefined ? { key } : { key, params }
+const say = (key: keyof typeof english, params?: Params): IssueText => params === undefined ? { key } : { key, params }
 
 const tooFewRows = (minLength: number, length: number): RowsText => ({
   key: "validation.rows.minLength",
@@ -88,7 +88,9 @@ const tooFewRows = (minLength: number, length: number): RowsText => ({
 })
 
 export const formatIssue = (issue: ValidationIssue, trans?: Trans, asRows = false): FieldError => {
-  if ("message" in issue) return issue
+  if ("message" in issue) {
+    return { ...issue, message: trans?.("validation.schema", { message: issue.message }) ?? issue.message }
+  }
   const { key, params } = asRows && issue.rows !== undefined ? issue.rows : issue
   return { path: issue.path, message: trans?.(key, params) ?? english[key](params ?? {}) }
 }

@@ -55,6 +55,8 @@ export interface MessageParams {
   readonly "validation.date.max": { readonly maximum: string; readonly isExclusive: boolean }
   readonly "validation.time.expected": Record<never, never>
   readonly "validation.email.invalid": Record<never, never>
+  /** A message a check of the schema writes itself, as it is written there. */
+  readonly "validation.schema": { readonly message: string }
 }
 
 export type MessageKey = keyof MessageParams
