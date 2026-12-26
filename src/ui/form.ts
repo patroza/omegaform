@@ -28,6 +28,7 @@ import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.t
 import { type Classes, marked, replaceable } from "./classes.ts"
 import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
+import { LeavingKey } from "./unsaved.ts"
 
 const Errors = Schema.Array(Schema.Struct({
   path: Schema.String,
@@ -78,6 +79,11 @@ export type FormProps<E> = {
   readonly from?: Posted | undefined
   /** The messages of this form. They override the ones of `extend` and `init`. */
   readonly trans?: TransInput | undefined
+  /**
+   * `false` for a form with nothing to lose, such as a search: a `Leaving` above it doesn't ask for its changes, and
+   * discarding leaves it alone.
+   */
+  readonly askBeforeLeaving?: boolean | undefined
 }
 
 export type FieldPart = {
@@ -188,6 +194,7 @@ export const FormMessage = UiSchema.TaggedEnum({
   SubmittedForm: {},
   ClickedReset: {},
   ClickedClear: {},
+  DiscardedChanges: {},
   ShownSaving: { value: Schema.Unknown },
   Saved: { result: Schema.Unknown },
   Refused: { errors: Errors }
@@ -449,7 +456,16 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   // SAFETY: `result` is what `save` succeeded with. Without `save`, `A` is `T`.
   const submitted = ({ result }: { readonly result: unknown }) => Events.Submitted({ value: result as A })
 
+  const restarted = (session: Session<ValidationIssue>) => ({
+    session,
+    sent: undefined,
+    rejected: [],
+    missing: [],
+    removed: undefined
+  })
+
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({
+    askBeforeLeaving: Schema.optional(Schema.Boolean),
     initial: Schema.optional(Schema.declare((_): _ is Initial<E> => true)),
     from: Schema.optional(Schema.declare((_): _ is Posted => true)),
     trans: Schema.optional(Schema.declare((_): _ is TransInput => true))
@@ -461,12 +477,24 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     model: Schema.Struct({ ...FormModel.fields, session: sessionSchema<ValidationIssue>(root) }),
     message: FormMessage,
     events: Events,
-    // SAFETY: only `page.trans` looks at what it reads. Without `page`, `reads` isn't even there.
-    reads: (page?.reads ?? {}) as PageTexts["reads"],
     shares: {
       value: ({ collected, model, props, reads }): Shared => share(model, collected, props, reads),
       receives: ["ChangedField", "LeftField", "AddedRow", "RemovedRow", "AddedStruct", "RemovedStruct"],
       collects: { schema: Report }
+    },
+    reads: {
+      // SAFETY: only `page.trans` looks at what it reads, and without `page` it isn't there.
+      ...(page?.reads ?? {}) as PageTexts["reads"],
+      leaving: {
+        provider: LeavingKey,
+        optional: true,
+        report: ({ rejected, saving, session }, { askBeforeLeaving = true }) => ({
+          dirty: askBeforeLeaving && isDirty(session.state),
+          saving: askBeforeLeaving && saving,
+          refused: askBeforeLeaving && rejected.length > 0
+        }),
+        onChange: () => FormMessage.DiscardedChanges()
+      }
     },
     restore: false
   }).make({
@@ -550,22 +578,13 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
           onSuccess: (result) => FormMessage.Saved({ result }),
           onFailure: ({ errors }) => FormMessage.Refused({ errors })
         })),
-      ClickedReset: ($) =>
-        $.evolve({
-          session: resetSession($.model.session),
-          sent: undefined,
-          rejected: [],
-          missing: [],
-          removed: undefined
-        }),
-      ClickedClear: ($) =>
-        $.evolve({
-          session: clearSession(root, $.model.session),
-          sent: undefined,
-          rejected: [],
-          missing: [],
-          removed: undefined
-        }),
+      ClickedReset: ($) => $.evolve(restarted(resetSession($.model.session))),
+      // While it saves, what people would discard may already be on the server.
+      DiscardedChanges: ($) =>
+        $.props.askBeforeLeaving === false || $.model.saving
+          ? $.model
+          : $.evolve(restarted(resetSession($.model.session))),
+      ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session))),
       Saved: ($, { result }) => {
         const { sent, session } = $.model
         return $.evolve({
