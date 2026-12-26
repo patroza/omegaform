@@ -26,28 +26,8 @@ import { mergeTrans, resolveTrans, type TransInput } from "../core/trans.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
 import { type Classes, marked, replaceable } from "./classes.ts"
 import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
+import { Errors, type Rejected } from "./rejected.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
-
-const Errors = Schema.Array(Schema.Struct({ path: Schema.String, message: Schema.String }))
-
-/**
- * The error `save` fails with when the server rejects the values. An error with a field path is shown on that field
- * until the field or an enclosing list or struct changes. For example, adding a row to a list hides the errors in all
- * its rows. An empty path applies to the whole form and appears only in `Errors`.
- *
- * @example
- * ```ts
- * new OmegaForm.Rejected({
- *   errors: [
- *     { path: "", message: "Your account was not created" },
- *     { path: "people.0.email", message: "This address already has an account" }
- *   ]
- * })
- * ```
- */
-export class Rejected extends Schema.TaggedError<Rejected, { readonly brand: unique symbol }>()("OmegaForm.Rejected", {
-  errors: Errors
-}) {}
 
 export type SaveWith<T, A, R> = (value: T) => Command.Unmatched<A, Rejected, R, "Effect">
 

@@ -18,7 +18,7 @@ export type { Choice, ChoiceOption, ChoiceTexts, FieldOption } from "./core/opti
 export type { MessageKey, MessageParams, Messages, Trans, TransInput } from "./core/trans.ts"
 export type { Classes } from "./ui/classes.ts"
 export type { Summary, SummaryView } from "./ui/errors.ts"
-export { Rejected } from "./ui/form.ts"
+export { Rejected } from "./ui/rejected.ts"
 export { renderer } from "./ui/renderer.ts"
 export type {
   Attrs,
