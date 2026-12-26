@@ -28,7 +28,7 @@ Vue asks with `confirm()`, one text and its translation. Here the words are the 
 | A change is undone | The form is clean: no question |
 | A save succeeds, then the page navigates | No question |
 | A save is refused | Still a question |
-| Someone leaves during a save | They wait. Saved and clean, they go. Otherwise the question comes, also when a clean form was refused: the refusal would go unread |
+| Someone leaves during a save | They wait. Saved and clean, they go. Otherwise the question comes, also when a clean form was refused: the refusal would go unread. A refusal from before they wanted to leave doesn't count |
 | `discard` during a save | Nothing: the write may already be done |
 | `discard` that takes work, such as deleting a draft | They wait while `Unsaved` has `saving`, then go. If it fails, the question comes back |
 | `discard` of something that never becomes clean | The question stays, with its buttons |

@@ -492,10 +492,10 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       leaving: {
         provider: LeavingKey,
         optional: true,
-        report: ({ rejected, saving, session }, { askBeforeLeaving = true }) => ({
+        report: ({ rejected, saving, session }, { askBeforeLeaving = true }, id) => ({
           dirty: askBeforeLeaving && isDirty(session.state),
           saving: askBeforeLeaving && saving,
-          refused: askBeforeLeaving && rejected.length > 0
+          refused: askBeforeLeaving && rejected.length > 0 ? id("leaving") : undefined
         }),
         onChange: () => FormMessage.DiscardedChanges()
       }

@@ -5,8 +5,8 @@ import { Component, UiSchema } from "effect/ui"
 export const Unsaved = Schema.Struct({
   dirty: Schema.Boolean,
   saving: Schema.Boolean,
-  /** The last save was refused: whoever waited for it has to hear it, even if the form is clean. */
-  refused: Schema.Boolean
+  /** The form's id, if its last save was refused: whoever waited for it has to hear it, even if the form is clean. */
+  refused: Schema.UndefinedOr(Schema.String)
 })
 
 /** What a `Leaving` in another, such as a dialog over a page, tells it: people discard, and leave them both. */
