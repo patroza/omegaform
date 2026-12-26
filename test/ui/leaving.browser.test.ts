@@ -1,6 +1,6 @@
 import { Effect, Exit, Layer, Schema, Scope } from "effect"
 import { Route, type Router, UiSchema } from "effect/ui"
-import { BrowserHost, BrowserRouter, Html } from "effect/ui/html"
+import { BrowserHost, BrowserRouter, Html, HtmlHydrate, HtmlServer } from "effect/ui/html"
 import { AlertDialog, Dialog } from "effect/ui/kit"
 import { afterEach, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
@@ -105,6 +105,34 @@ const DialogPage = Html.component({
     })
 })
 
+let startedOn = "the server"
+
+const Start = Html.component({ name: "Start", model: Schema.String, message: Schema.Never }).make({
+  init: () => startedOn,
+  update: ($) => $.model,
+  view: (h, place) => h.p(`Started on ${place}`)
+})
+
+const ServedPage = Html.component({ name: "ServedPage", model: Schema.Boolean, message: Message }).make({
+  init: () => false,
+  update: { AskedToClose: () => true, Closed: () => false, Stayed: () => false },
+  view: (h, closing) =>
+    OmegaForm.Leaving(h, {
+      props: { closing },
+      onEmit: { Closed: () => Message.Closed(), Stayed: () => Message.Stayed() },
+      view: ({ asking, stay }) =>
+        h.div(
+          Start(h, {}),
+          ProfileForm.Form(h, {
+            props: { initial: { name: "Ada", city: "London" } },
+            view: ({ root }) => root(h.form).children(ProfileForm.Input(h, "city"))
+          }),
+          h.button.on("click", Message.AskedToClose()).children("Close"),
+          asking ? stay(h.button).children("Stay") : null
+        )
+    })
+})
+
 const scopes: Array<Scope.Closeable> = []
 
 const mount = async (router?: Layer.Layer<Router.Services>, page: typeof EditPage | typeof DialogPage = EditPage) => {
@@ -175,6 +203,21 @@ it.each(["Close", "Escape", "List"])("asks on top of an open modal dialog: %s", 
   if (way === "List") await expect.poll(() => location.hash).toBe("#/list")
   else await expect.element(city).not.toBeInTheDocument()
   await expect.element(question).not.toBeInTheDocument()
+})
+
+it("takes over a page from the server, and gives the focus back there too", async () => {
+  const { html, state } = await Effect.runPromise(HtmlServer.renderToHtml(ServedPage, {}))
+  const container = document.body.appendChild(document.createElement("div"))
+  container.innerHTML = html
+  startedOn = "the client"
+  const scope = Scope.makeUnsafe()
+  scopes.push(scope)
+  await Effect.runPromise(HtmlHydrate.hydrateEffect(ServedPage, {}, container, state).pipe(Scope.provide(scope)))
+  await userEvent.fill(city, "Rome")
+  await expect.element(page.getByText("Started on the server")).toBeVisible()
+  await userEvent.click(page.getByRole("button", { name: "Close" }))
+  await userEvent.click(page.getByRole("button", { name: "Stay" }))
+  await expect.element(city).toHaveFocus()
 })
 
 it("holds a link and the tab with the browser's router", async () => {
