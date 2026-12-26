@@ -30,6 +30,8 @@ OmegaForm.Leaving(h, {
 })
 ```
 
+**Draw the page in the `view` of `Leaving`, not through a slot.** Effect UI puts what fills a slot beside `Leaving` and not under it, so its forms are never heard, and nothing says so. A layout can be a function that takes the page.
+
 Make each page a component: then only the layout is drawn again, at the first change and not on each key. `Leaving` can also go around a single form.
 
 - `asking` is `true` when someone wants to leave and would lose changes. The question, its words and its place are yours.

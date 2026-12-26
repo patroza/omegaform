@@ -67,6 +67,7 @@ A small form, minified and with gzip: 152,307 bytes before, 152,551 with this ch
 
 ## Known limits
 
+- Forms in a slot drawn in the `view` of `Leaving` aren't heard: Effect UI puts them beside it, not under it.
 - Something that never becomes clean after `Discarded` keeps people: they can only stay, or close the tab.
 - Closing a dialog isn't leaving the page, so a dialog with a form takes its own `Leaving`, also with one in the layout.
 - Back and forward can only be undone: the address changes and comes back.

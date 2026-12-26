@@ -141,6 +141,8 @@ export type LeavingParts = {
  * layout of the app, around the pages: it looks after every form in them, with one question. It draws nothing: the
  * question and its words are yours. A form with nothing to lose takes `askBeforeLeaving: false`.
  *
+ * Draw the pages in the `view` itself: `Leaving` doesn't hear the forms in a slot, such as `h.slots.page`.
+ *
  * Links need the router of Effect UI. Without it, closing the tab and a dialog still work. For the tab the browser
  * asks, with its own words.
  *
