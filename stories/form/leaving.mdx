@@ -34,13 +34,28 @@ Make each page a component: then only the layout is drawn again, at the first ch
 
 - `asking` is `true` when someone wants to leave and would lose changes. The question, its words and its place are yours.
 - `stay` changes nothing, and the focus goes back to the field people were in. Escape does the same inside `question`.
-- `discard` resets the forms and goes on to where people wanted.
+- `discard` resets the forms and goes on to where people wanted, once all of them are clean.
 
 A form with nothing to lose, such as a search, says so: nobody is asked for it, and `discard` leaves it alone.
 
 ```ts
 SearchForm.Form(h, { props: { askBeforeLeaving: false }, /* … */ })
 ```
+
+## What isn't an OmegaForm
+
+An editor, or a form not moved yet, reports with `Unsaved`. It draws nothing, and the question stays one:
+
+```ts
+OmegaForm.Unsaved(h, {
+  props: { dirty: text !== saved },
+  onEmit: { Discarded: () => Message.DiscardedText() }
+})
+```
+
+On `Discarded`, reset it. People go on when `dirty` is `false`. When that takes work, such as deleting a draft on the server, pass `saving: true` until it is done: they wait, without a question. If it fails, pass `refused: true` and the question comes back.
+
+**What never becomes clean can't be discarded:** the question stays, and people can only keep editing.
 
 ## The three ways to leave
 
@@ -69,6 +84,8 @@ OmegaForm.Leaving(h, {
 ```
 
 `Closed` comes at once when there is nothing to lose. Always put `closing` back to `false` on `Stayed`, or the next press of Close does nothing.
+
+With the question in an `AlertDialog` of Effect UI, Escape reaches `question` and the dialog too. Let `RequestedClose` of that dialog do nothing, or people stay twice.
 
 Closing the dialog leaves the page under it alone. A link leaves both, so there is one question and `discard` resets both: write words that fit both.
 

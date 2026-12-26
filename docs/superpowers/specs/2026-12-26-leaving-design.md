@@ -30,6 +30,8 @@ Vue asks with `confirm()`, one text and its translation. Here the words are the 
 | A save is refused | Still a question |
 | Someone leaves during a save | They wait. Saved and clean, they go. Otherwise the question comes, also when a clean form was refused: the refusal would go unread |
 | `discard` during a save | Nothing: the write may already be done |
+| `discard` that takes work, such as deleting a draft | They wait while `Unsaved` has `saving`, then go. If it fails, the question comes back |
+| `discard` of something that never becomes clean | The question stays, with its buttons |
 | Written from outside during a save | Still dirty, so a question |
 | Two forms | One question. `discard` resets both |
 | A dialog over a page, each with its own `Leaving` | A link asks once, and `discard` resets both. Closing the dialog leaves the page alone |
@@ -37,6 +39,12 @@ Vue asks with `confirm()`, one text and its translation. Here the words are the 
 | `reset` | Clean. `clear` too: the empty values are the new start |
 
 `discard` resets the forms, so one that stays on the page is clean and shows it. The next edit is held again.
+
+## What isn't an OmegaForm
+
+An app moves form by form, and has editors that never become an OmegaForm. `OmegaForm.Unsaved` reports for them with `dirty`, `saving` and `refused`, draws nothing, and emits `Discarded`. The shared key stays private: a component is one thing to learn, and can change inside.
+
+`discard` has one way: the forms hear it, and the target stays until all of them report that they are clean. An OmegaForm is clean at once.
 
 ## How it works
 
@@ -58,6 +66,7 @@ A small form, minified and with gzip: 152,307 bytes before, 152,551 with this ch
 
 ## Known limits
 
+- Something that never becomes clean after `Discarded` keeps people: they can only stay, or close the tab.
 - Closing a dialog isn't leaving the page, so a dialog with a form takes its own `Leaving`, also with one in the layout.
 - Back and forward can only be undone: the address changes and comes back.
 - The browser may not ask when the tab closes, above all on a phone. Only drafts save what people wrote.

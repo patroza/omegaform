@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import { LeavingKey } from "./unsaved.ts"
 
 const Events = UiSchema.TaggedEnum({ Discarded: {} })
+const Message = UiSchema.TaggedEnum({ DiscardedChanges: {} })
 
 /**
  * Tells the `Leaving` above about changes in something that isn't an OmegaForm, such as an editor or a form not moved
@@ -32,14 +33,14 @@ export const Unsaved = Html.component({
     refused: Schema.optional(Schema.Boolean)
   }),
   model: Schema.Null,
-  message: UiSchema.TaggedEnum({ DiscardedChanges: {} }),
+  message: Message,
   events: Events,
   reads: {
     leaving: {
       provider: LeavingKey,
       optional: true,
       report: (_model, { dirty, refused = false, saving = false }) => ({ dirty, saving, refused }),
-      onChange: () => ({ _tag: "DiscardedChanges" as const })
+      onChange: () => Message.DiscardedChanges()
     }
   }
 }).make({
