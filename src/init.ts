@@ -25,10 +25,13 @@ export { Leaving, type LeavingParts } from "./ui/leaving.ts"
 export { Unsaved } from "./ui/unsaved-form.ts"
 export { renderer } from "./ui/renderer.ts"
 export type {
+  AnyRenderer,
   Attrs,
+  Builtins,
   ControlAttributes,
   Field,
   InputMessage,
+  Merge,
   Numeric,
   NumberOptions,
   Renderer,
@@ -166,6 +169,11 @@ type Components<Name extends string, T, E, A, R, Reg> = ReturnType<typeof compon
 type MakeOptions = {
   /** Where `trans` looks for labels first: with `"signup"`, the label for `name` is `signup.fields.name`. */
   readonly i18nNamespace?: string
+  /**
+   * What happens to a row of fields nobody filled in. Without it the row is an error, as any other. With `"leaveOut"`
+   * the form is saved without the row; while something else is wrong, it stays on the page.
+   */
+  readonly unfilledRows?: "leaveOut"
 }
 
 /** `Needs` is what every form requires above it: the provider its texts come from, or nothing. */
@@ -330,13 +338,14 @@ const makeWith = <Reg>({
   <const Name extends string, T, E, A, R>(
     name: Name,
     schema: Schema.Codec<T, E>,
-    options?: { readonly i18nNamespace?: string; readonly save?: SaveWith<T, A, R> | undefined }
+    options?: MakeOptions & { readonly save?: SaveWith<T, A, R> | undefined }
   ) =>
     componentsFor(name, schema, registry, { wrapper, errors, classes }, {
       trans,
       page,
       i18nNamespace: options?.i18nNamespace,
-      save: options?.save
+      save: options?.save,
+      unfilledRows: options?.unfilledRows
     })
 
 type AnyOptions = BaseOptions & { readonly inputs?: Readonly<Record<string, AnyRenderer>> }
