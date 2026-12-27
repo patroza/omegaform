@@ -16,6 +16,7 @@ One build with all our parts, on top of 0.1.2. It is only for our own build: not
 | `fix/pure-annotations` | marks for the bundler, only inserted |
 | `feat/bare` | a base with only the text inputs, without `AutoGen` |
 | `feat/follow-initial` | `followInitial`: a form with nothing unsaved takes a new `initial` |
+| `feat/is-refused` | `isRefused` in the `view` of `Form` |
 
 Only here:
 
