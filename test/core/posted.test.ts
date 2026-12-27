@@ -296,6 +296,20 @@ describe("rows nobody filled in", () => {
     assert.deepStrictEqual(draftIn(posted), { people: [{ name: "Ada", age: 36 }] })
   })
 
+  it("are also the ones a rule names", () => {
+    const Guests = Schema.Struct({
+      people: Schema.Array(Schema.Struct({ name: Schema.NonEmptyString, kind: Schema.Literals(["guest", "member"]) }))
+    })
+    const data = post(
+      ["people.0.name", ""], ["people.0.kind", "guest"], ["people.1.name", "Ada"], ["people.1.kind", "member"]
+    )
+    const posted = read({ schema: Guests, unfilledRows: ({ name }) => name === undefined || name === "" }, data)
+    const people = [{ name: "Ada", kind: "member" }]
+    assert.deepStrictEqual(posted.ok ? posted.value : issuesIn(posted), { people })
+    assert.deepStrictEqual(draftIn(posted), { people })
+    assert.isFalse(read({ schema: Guests, unfilledRows: "leaveOut" }, data).ok)
+  })
+
   it("stay on the page while another row is wrong", () => {
     const posted = read({ schema, unfilledRows: "leaveOut" }, post(...row(0, "", ""), ...row(1, "", "36")))
     assert.deepStrictEqual(issuesIn(posted).map(({ path }) => path), ["people.1.name"])

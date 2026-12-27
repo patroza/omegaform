@@ -3,6 +3,7 @@ import type { Component } from "effect/ui"
 import type { At, Path } from "./core/path.ts"
 import type { Initial } from "./core/shape.ts"
 import type { TransInput } from "./core/trans.ts"
+import type { UnfilledRows } from "./core/unfilled.ts"
 import { autoGenFor } from "./ui/autogen.ts"
 import type { Classes } from "./ui/classes.ts"
 import { errorsFor, summaryWith, type SummaryView } from "./ui/errors.ts"
@@ -189,8 +190,11 @@ type MakeOptions = {
   /**
    * What happens to a row of fields nobody filled in. Without it the row is an error, as any other. With `"leaveOut"`
    * the form is saved without the row; while something else is wrong, it stays on the page.
+   *
+   * A row with a field that always has a value, such as a choice, is never empty. Give a function for those: it gets
+   * the row as people left it, and a row it returns `true` for is left out too.
    */
-  readonly unfilledRows?: "leaveOut"
+  readonly unfilledRows?: UnfilledRows
 }
 
 /**

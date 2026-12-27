@@ -19,7 +19,7 @@ import type { Session } from "./session.ts"
 import type { Initial } from "./shape.ts"
 import { change, init, submit, unfilled } from "./state.ts"
 import { parseTime } from "./time.ts"
-import { removeUnfilled, withoutUnfilled } from "./unfilled.ts"
+import { removeUnfilled, type UnfilledRows, withoutUnfilled } from "./unfilled.ts"
 import { type FieldError, issuesFor, type ValidationIssue } from "./validate.ts"
 
 /**
@@ -220,9 +220,8 @@ const withoutText = (issue: ValidationIssue): ValidationIssue =>
 const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
   const root = describe(schema)
   const strict = issuesFor(schema)
-  const lenient = withoutUnfilled(strict)
-  return (entries: PostedEntries, initial: unknown, leavesOutUnfilled: boolean): Read<unknown> => {
-    const validate = leavesOutUnfilled ? lenient : strict
+  return (entries: PostedEntries, initial: unknown, unfilledRows: UnfilledRows | undefined): Read<unknown> => {
+    const validate = unfilledRows === undefined ? strict : withoutUnfilled(strict, unfilledRows)
     const sent = sentIn(entries)
     const start = init(root, initial)
     const state = change(root, start, "", readNode(root, start.draft, sent))
@@ -250,7 +249,9 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
           ok: true,
           value: result.success,
           // The errors of a refused save name the rows it got.
-          state: leavesOutUnfilled ? { ...posted, session: removeUnfilled(root, posted.session) } : posted
+          state: unfilledRows === undefined
+            ? posted
+            : { ...posted, session: removeUnfilled(root, posted.session, unfilledRows) }
         }
       : { ok: false, state: posted }
   }
@@ -276,7 +277,7 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
  * ```
  */
 export const read = <T, E>(
-  form: { readonly schema: Schema.Codec<T, E>; readonly unfilledRows?: "leaveOut" | undefined },
+  form: { readonly schema: Schema.Codec<T, E>; readonly unfilledRows?: UnfilledRows | undefined },
   data: PostedEntries,
   options?: {
     /**
@@ -286,4 +287,4 @@ export const read = <T, E>(
   }
 ): Read<T> =>
   // SAFETY: the reader of a schema decodes with that schema.
-  readerFor(form.schema)(data, options?.initial, form.unfilledRows === "leaveOut") as Read<T>
+  readerFor(form.schema)(data, options?.initial, form.unfilledRows) as Read<T>
