@@ -1,9 +1,11 @@
-import { Effect, Exit, Scope } from "effect"
-import { HtmlHydrate, HtmlServer } from "effect/ui/html"
+import { Effect, Exit, Redacted, Schema, Scope } from "effect"
+import { Component, UiSchema } from "effect/ui"
+import { Html, HtmlHydrate, HtmlServer } from "effect/ui/html"
 import { afterEach, expect, it } from "vitest"
 import { page, userEvent } from "vitest/browser"
+import type { Initial } from "../../src/core/shape.ts"
 import { OmegaForm } from "../../src/index.ts"
-import { ContactForm, ContactPage } from "./contact.ts"
+import { type Contact, ContactForm, ContactPage } from "./contact.ts"
 
 const scopes: Array<Scope.Closeable> = []
 const containers: Array<Element> = []
@@ -13,23 +15,34 @@ afterEach(async () => {
   for (const container of containers.splice(0)) container.remove()
 })
 
-/** The page as the server sends it, and a function that runs its code. */
-const served = async (props: { readonly from?: OmegaForm.Posted }) => {
-  const { html, state } = await Effect.runPromise(HtmlServer.renderToHtml(ContactPage, props))
+/** Puts the page as the server sends it, and gives its state as the page carries it. */
+const put = <S>({ html, state }: { readonly html: string; readonly state: S }, serialized: string) => {
   const container = document.body.appendChild(document.createElement("div"))
   container.innerHTML = html
   containers.push(container)
   // SAFETY: it is the state, as a page carries it.
-  const sent = JSON.parse(HtmlServer.serializeState(state)) as typeof state
+  return { container, sent: JSON.parse(serialized) as typeof state }
+}
+
+const run = async (
+  hydrated: Effect.Effect<{ readonly adopted: Effect.Effect<unknown> }, unknown, Scope.Scope>
+) => {
+  const scope = Scope.makeUnsafe()
+  scopes.push(scope)
+  const root = await Effect.runPromise(Effect.provideService(hydrated, Scope.Scope, scope))
+  await Effect.runPromise(root.adopted)
+}
+
+/** The page as the server sends it, and a function that runs its code. */
+const served = async (props: {
+  readonly from?: OmegaForm.Posted
+  readonly initial?: Initial<typeof Contact.Encoded>
+}) => {
+  const page = await Effect.runPromise(HtmlServer.renderToHtml(ContactPage, props))
+  const { container, sent } = put(page, HtmlServer.serializeState(page.state))
   return {
     form: container.querySelector("form")!,
-    wake: async () => {
-      const scope = Scope.makeUnsafe()
-      scopes.push(scope)
-      const hydrated = HtmlHydrate.hydrateEffect(ContactPage, {}, container, sent)
-      const root = await Effect.runPromise(Effect.provideService(hydrated, Scope.Scope, scope))
-      await Effect.runPromise(root.adopted)
-    }
+    wake: () => run(HtmlHydrate.hydrateEffect(ContactPage, {}, container, sent))
   }
 }
 
@@ -70,6 +83,8 @@ it("goes on from a posted form", async () => {
   await wake()
   const told = () => page.getByRole("alert").element().textContent
   await expect.poll(told).toContain("Enter a day from 1 to 29")
+  // Without it the errors would open again, under the eyes of who is reading them.
+  expect(page.getByRole("alert").element().hasAttribute("autofocus")).toBe(true)
   await expect.element(field("Day")).toHaveValue("31")
   await userEvent.fill(field("Day"), "29")
   await expect.poll(told).not.toContain("Enter a day")
@@ -81,4 +96,63 @@ it("goes on from a posted form", async () => {
   await userEvent.click(page.getByRole("button", { name: "Reset" }))
   await expect.element(field("Name")).toHaveValue("")
   await expect.element(field("Notes (optional)")).toHaveValue("")
+})
+
+it("keeps what people typed in a form with a secret in `initial`, without its state in the page", async () => {
+  const { wake } = await served({ initial: { password: Redacted.make("hunter2hunter2") } })
+  await userEvent.fill(field("Name"), "Ada")
+  await wake()
+  await expect.element(field("Name")).toHaveValue("Ada")
+  // The browser starts from the `initial` its own code gives, here none.
+  await expect.element(page.getByLabelText("Password")).toHaveValue("")
+})
+
+const Locale = Schema.Literals(["en", "it"])
+const Switched = UiSchema.TaggedEnum({ Switched: {} })
+const Language = Html.component({
+  name: "Language",
+  model: Locale,
+  message: Switched,
+  shares: { value: ({ model }) => model, schema: Locale, receives: ["Switched"] }
+}).make({ init: () => "en", update: () => "it" })
+const texts: Readonly<Record<typeof Locale.Type, OmegaForm.Messages>> = {
+  en: { "trip.errors.full": ({ city, left }) => `${city} has ${left} places left` },
+  it: { "trip.errors.full": ({ city, left }) => `Per ${city} restano ${left} posti` }
+}
+const TripForm = OmegaForm.init({ trans: { from: Language, texts: (language) => texts[language] } })
+  .make("TripForm", Schema.Struct({ city: Schema.NonEmptyString }))
+const Trip = Html.component({
+  name: "Trip",
+  props: Schema.Struct({ refused: Schema.Boolean }),
+  model: Schema.Null,
+  message: Switched
+}).make({
+  init: () => null,
+  update: ($) => $.send(Language, Switched.Switched()),
+  view: (h) =>
+    h.div(
+      h.button.on("click", Switched.Switched()).children("Italiano"),
+      TripForm.Form(h, {
+        props: h.props.refused
+          ? {
+              from: {
+                ...OmegaForm.read(TripForm, new URLSearchParams("city=Rome")).state,
+                rejected: [{ path: "city", message: "Full", key: "trip.errors.full", params: { city: "Rome", left: 2 } }]
+              }
+            }
+          : {},
+        view: ({ root }) => root(h.form).children(TripForm.Input(h, "city"), TripForm.Errors(h))
+      })
+    )
+})
+
+it("translates an error of the server after the code ran", async () => {
+  const TripPage = Component.provide(Trip, [Language])
+  const drawn = await Effect.runPromise(HtmlServer.renderToHtml(TripPage, { refused: true }))
+  const { container, sent } = put(drawn, HtmlServer.serializeState(drawn.state))
+  await run(HtmlHydrate.hydrateEffect(TripPage, { refused: false }, container, sent))
+  const told = () => page.getByRole("alert").element().textContent
+  await expect.poll(told).toContain("Rome has 2 places left")
+  await userEvent.click(page.getByRole("button", { name: "Italiano" }))
+  await expect.poll(told).toContain("Per Rome restano 2 posti")
 })

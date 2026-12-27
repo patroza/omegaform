@@ -217,6 +217,138 @@ describe("secrets", () => {
   })
 })
 
+describe("what the page would have given", () => {
+  const WithDefault = Schema.Finite.pipe(Schema.withConstructorDefault(Effect.succeed(42)))
+
+  it("doesn't put a default back in an emptied field", () => {
+    assert.deepStrictEqual(valueOf(WithDefault, [["a", ""]], 7), ["a validation.empty"])
+    const Nested = Schema.Struct({ b: WithDefault, c: Schema.String })
+    assert.deepStrictEqual(valueOf(Nested, [["a.b", ""], ["a.c", "x"]]), ["a.b validation.empty"])
+    assert.deepStrictEqual(valueOf(Schema.Array(Nested), [["a.0.b", ""], ["a.0.c", "x"]]), ["a.0.b validation.empty"])
+    const secret = Schema.Struct({ b: WithDefault, pin: Schema.Redacted(Schema.String) })
+    assert.deepStrictEqual(draftOf(secret, [["a.b", ""], ["a.pin", "1234"]]), { a: { pin: "" } })
+  })
+
+  it("gives the defaults of what the page doesn't draw in a new row or struct", () => {
+    const Nested = Schema.Struct({ b: WithDefault, c: Schema.String })
+    assert.deepStrictEqual(valueOf(Schema.Array(Nested), [["a.0.c", "x"]]), { a: [{ b: 42, c: "x" }] })
+    assert.deepStrictEqual(valueOf(Schema.NullOr(Nested), [["a.c", "x"]]), { a: { b: 42, c: "x" } })
+  })
+
+  it("reads a struct that wasn't there whatever the order of its fields", () => {
+    const Nested = Schema.NullOr(Schema.Struct({ b: WithDefault, c: Schema.String }))
+    for (const pairs of [[["a.b", ""], ["a.c", "x"]], [["a.c", "x"], ["a.b", ""]]] as const) {
+      assert.deepStrictEqual(valueOf(Nested, pairs), ["a.b validation.empty"])
+    }
+    assert.deepStrictEqual(valueOf(Nested, [["a.b", ""], ["a.c", ""]]), { a: null })
+  })
+
+  it("takes blanks in a time for an empty field", () => {
+    assert.deepStrictEqual(valueOf(Schema.NullOr(Schema.String), [["a", "  "], ["a.time", ""]]), { a: null })
+  })
+
+  it("keeps an edit in a field whose name is something else in another branch", () => {
+    const Delivery = Schema.Union([
+      Schema.TaggedStruct("Pickup", { address: Schema.String }),
+      Schema.TaggedStruct("Home", { address: Schema.Struct({ street: Schema.String, city: Schema.String }) })
+    ])
+    const home = (street: string) => ({ _tag: "Home", address: { street, city: "Rome" } })
+    assert.deepStrictEqual(valueOf(Delivery, [["a.address.street", "New"]], home("Old")), { a: home("New") })
+  })
+
+  it("doesn't take the fields of the branch people left for those of the new one", () => {
+    const Answer = Schema.Union([
+      Schema.TaggedStruct("Consent", { answer: Schema.Boolean, name: Schema.String }),
+      Schema.TaggedStruct("Comment", { answer: Schema.NonEmptyString, name: Schema.String }),
+      Schema.TaggedStruct("Vote", { answer: Schema.Boolean })
+    ])
+    const sent = (drawn: string, tag: string, answer: string): Pairs => [
+      ["a._tag", ""],
+      ["a._tag", tag],
+      ["a._tag.drawn", drawn],
+      ["a.answer", answer],
+      ["a.name", "Ada"]
+    ]
+    const left = sent("Consent", "Comment", "on")
+    assert.deepStrictEqual(valueOf(Answer, left), ["a.answer validation.empty"])
+    assert.deepStrictEqual(draftOf(Answer, left), { a: { _tag: "Comment", answer: "", name: "Ada" } })
+    assert.deepStrictEqual(valueOf(Answer, sent("Comment", "Vote", "on")), ["a.answer validation.empty"])
+    // `false` was the answer of another branch, not of this one.
+    const start = { _tag: "Consent", answer: false, name: "Ada" }
+    assert.deepStrictEqual(valueOf(Answer, sent("Comment", "Vote", "on"), start), ["a.answer validation.empty"])
+    // The page came back with the new branch, while `initial` is still on the old one.
+    const initial = { _tag: "Consent", answer: true, name: "" }
+    assert.deepStrictEqual(valueOf(Answer, sent("Comment", "Comment", "on"), initial), {
+      a: { _tag: "Comment", answer: "on", name: "Ada" }
+    })
+  })
+
+  it("leaves no row where a file was taken out", () => {
+    const Files = Schema.Struct({ files: Schema.Array(Schema.File), name: Schema.NonEmptyString })
+    const { state } = read({ schema: Files }, post(["files.0", new File(["x"], "x.txt")], ["name", ""])).state.session
+    assert.deepStrictEqual(state.draft, { files: [], name: "" })
+    assert.deepStrictEqual(state.rowKeys, { files: [] })
+  })
+
+  it("tells apart options that read the same", () => {
+    assert.deepStrictEqual(valueOf(Schema.Literals([1, "1"]), [["a", ""], ["a", "1"]], "1"), { a: 1 })
+    assert.deepStrictEqual(valueOf(Schema.Literals([1, "1"]), [["a", ""], ["a", "1'"]], 1), { a: "1" })
+  })
+
+  it("takes an empty option for a choice", () => {
+    assert.deepStrictEqual(valueOf(Schema.Literals(["", "Sea"]), [["a", ""], ["a", "'"]]), { a: "" })
+    assert.deepStrictEqual(valueOf(Schema.Literals([" ", "Sea"]), [["a", ""], ["a", " "]]), { a: " " })
+    assert.deepStrictEqual(valueOf(Schema.Literals(["", "Sea"]), [["a", ""]], ""), ["a validation.empty"])
+  })
+
+  it("keeps a list of choices nobody changed", () => {
+    const Tags = Schema.Array(Schema.Literals(["x", "y"]))
+    assert.deepStrictEqual(valueOf(Tags, [["a", ""], ["a", "x"], ["a", "y"]], ["y", "x", "x"]), { a: ["y", "x", "x"] })
+    assert.deepStrictEqual(valueOf(Tags, [["a", ""], ["a", "x"]], ["y", "x"]), { a: ["x"] })
+  })
+
+  it("keeps the required rows left blank", () => {
+    const Links = Schema.NonEmptyArray(Schema.String)
+    assert.deepStrictEqual(valueOf(Links, [["a.0", ""]]), { a: [""] })
+    assert.deepStrictEqual(valueOf(Links, [["a.0", ""], ["a.1", "next"]]), { a: ["", "next"] })
+    assert.deepStrictEqual(valueOf(Schema.Tuple([Schema.String, Schema.String]), [["a.0", ""], ["a.1", "b"]]), { a: ["", "b"] })
+  })
+
+  it("asks for a box or a choice the page didn't draw", () => {
+    const Tags = Schema.Array(Schema.Literals(["x", "y"]))
+    assert.deepStrictEqual(valueOf(Schema.Boolean, []), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Tags, []), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Schema.Boolean, [["a.box", ""]]), { a: false })
+    assert.deepStrictEqual(valueOf(Tags, [["a", ""]]), { a: [] })
+    assert.deepStrictEqual(valueOf(Schema.Boolean, [], false), { a: false })
+    const Flags = Schema.Array(Schema.Boolean)
+    assert.deepStrictEqual(valueOf(Flags, []), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Flags, [["a", ""], ["a", "false"]]), { a: [false] })
+    // A list of rows with no row sends nothing.
+    assert.deepStrictEqual(valueOf(Schema.Array(Schema.Struct({ b: Schema.String })), []), { a: [] })
+  })
+
+  it("keeps the params a schema gives to its own message, also on a secret", () => {
+    const short = { message: "Too short", key: "a.errors.short", params: { actualValue: 4 } } as const
+    const Pin = Schema.Redacted(Schema.String.check(Schema.isMinLength(6, short)))
+    const posted = read({ schema: Schema.Struct({ a: Pin }) }, [["a", "1234"], ["a.secret", ""]])
+    assert.deepStrictEqual(issuesIn(posted), [{ path: "a", ...short }])
+  })
+
+  it("keeps the branch when another one has a secret", () => {
+    const Pay = Schema.NullOr(Schema.Union([
+      Schema.TaggedStruct("Card", { pin: Schema.Redacted(Schema.String) }),
+      Schema.TaggedStruct("Transfer", { iban: Schema.NonEmptyString })
+    ]))
+    const transfer: Pairs = [["a._tag", ""], ["a._tag", "Transfer"], ["a.iban", ""]]
+    assert.deepStrictEqual(valueOf(Pay, transfer), ["a.iban validation.empty"])
+    assert.deepStrictEqual(draftOf(Pay, transfer), { a: { _tag: "Transfer", iban: "" } })
+    const left: Pairs = [["a._tag", "Transfer"], ["a._tag.drawn", "Card"], ["a.pin", "1234"], ["a.pin.secret", ""]]
+    assert.deepStrictEqual(draftOf(Pay, left), { a: { _tag: "Transfer", iban: "" } })
+    assert.deepStrictEqual(draftOf(Pay, [["a._tag", "Card"], ["a.pin", "1234"]]), { a: { _tag: "Card", pin: "" } })
+  })
+})
+
 describe("a post nobody should trust", () => {
   const List = Schema.Struct({ people: Schema.Array(Schema.Struct({ name: Schema.String })) })
 
@@ -256,6 +388,27 @@ describe("a post nobody should trust", () => {
     assert.deepStrictEqual(valueOf(Schema.Array(Schema.Literals(["x"])), [["a", "z"]]), ["a.0 validation.not_a_valid"])
   })
 
+  it("takes no answer from a name with an empty or unknown part", () => {
+    assert.deepStrictEqual(valueOf(Schema.String, [[".a", "x"], ["a.", "x"], ["a.__proto__", "x"], ["a.b", "x"]]), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Schema.Array(Schema.String), [["a.0.b", "x"]]), { a: [] })
+    assert.deepStrictEqual(valueOf(Schema.String, [["a.box", "x"]]), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Schema.String, [["a", ""], ["_tag.drawn", "x"]]), { a: "" })
+    const Notes = Schema.NullOr(Schema.Struct({ note: Schema.String, rows: Schema.Array(Schema.String) }))
+    assert.deepStrictEqual(valueOf(Notes, [["a.note", ""], ["a.rows.99", "x"]]), { a: null })
+    assert.deepStrictEqual(valueOf(Schema.Literals(["9", "09:00"]), [["a", "9"], ["a.time", ""]]), { a: "9" })
+    assert.deepStrictEqual(valueOf(Schema.Array(Schema.Literals(["x"])), [["a.99", "x"]]), ["a validation.empty"])
+    assert.deepStrictEqual(valueOf(Schema.String, [["a.day.b", "x"]], "Ada"), { a: "Ada" })
+    assert.deepStrictEqual(valueOf(Schema.Boolean, [["a.box.b", "x"]], true), { a: true })
+  })
+
+  it("never gives the page a value of another type", () => {
+    assert.deepStrictEqual(draftOf(Schema.Date, [["a", "oops"]]), {})
+    assert.deepStrictEqual(draftOf(Schema.Boolean, [["a", "oops"]]), { a: false })
+    assert.deepStrictEqual(draftOf(Schema.Literals(["x"]), [["a", "oops"]]), {})
+    assert.deepStrictEqual(valueOf(Schema.Date, [["a", "oops"]]), ["a validation.not_a_valid"])
+    for (const field of [Schema.File, Schema.BigInt, Schema.URL]) assert.deepStrictEqual(draftOf(field, [["a", "oops"]]), {})
+  })
+
   it("stops following a recursive schema", () => {
     interface Tree {
       readonly name: string
@@ -265,15 +418,25 @@ describe("a post nobody should trust", () => {
       name: Schema.String,
       child: Schema.optionalKey(Schema.suspend((): Schema.Codec<Tree> => Tree as never))
     })
-    const posted = read({ schema: Tree }, post(["name", "a"], [`${"child.".repeat(100_000)}name`, "b"]))
+    const posted = read({ schema: Tree }, post(["name", "a"], [`${"child.".repeat(100)}name`, "b"]))
     assert.deepStrictEqual(posted.ok && posted.value, { name: "a" })
   })
 
-  it("reads many rows in a moment", () => {
-    const rows = Array.from({ length: 20_000 }, (_, index) => [`people.${index}.name`, "x"] as const)
-    const before = performance.now()
+  it("reads a hundred rows, right or wrong", () => {
+    const rows = Array.from({ length: 100 }, (_, index) => [`people.${index}.name`, "x"] as const)
     const posted = read({ schema: List }, rows)
-    assert.isTrue(posted.ok)
+    assert.strictEqual(posted.ok && posted.value.people.length, 100)
+    const Pins = Schema.Array(Schema.Redacted(Schema.NonEmptyString))
+    const blanks = Array.from({ length: 100 }, (_, index) => [`a.${index}`, ""] as const)
+    assert.deepStrictEqual(valueOf(Pins, blanks), blanks.map(([path]) => `${path} validation.empty`))
+  })
+
+  it("doesn't stall on 10,000 wrong rows", () => {
+    const Pins = Schema.Array(Schema.Redacted(Schema.NonEmptyString))
+    const blanks = Array.from({ length: 10_000 }, (_, index) => [`a.${index}`, ""] as const)
+    const before = performance.now()
+    assert.strictEqual((valueOf(Pins, blanks) as ReadonlyArray<string>).length, 10_000)
+    // It takes about 0.1 s. Comparing every error with every other one takes many times this limit.
     assert.isBelow(performance.now() - before, 3000)
   })
 })

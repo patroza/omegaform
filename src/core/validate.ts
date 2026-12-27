@@ -2,8 +2,8 @@ import { Match, Predicate, Redacted, Result, Schema, SchemaAST as AST, type Sche
 import { dateProblem, isPendingDate, isPendingTime } from "./date.ts"
 import { candidate } from "./draft.ts"
 import { type ArrayNode, describe, filterMeta, holdsSecret, isDeclared, lookup, type Node } from "./meta.ts"
-import { child, contains, get } from "./path.ts"
-import { type Params, resolveTrans, type Trans, type TransInput, type ValidationKey } from "./trans.ts"
+import { around, child, get } from "./path.ts"
+import { type ErrorKey, isErrorKey, type Params, resolveTrans, type Trans, type TransInput, type ValidationKey } from "./trans.ts"
 
 export type { Trans } from "./trans.ts"
 
@@ -11,6 +11,12 @@ export type { Trans } from "./trans.ts"
 export interface FieldError {
   readonly path: string
   readonly message: string
+}
+
+/** An error of the server. With a `key`, `trans` can translate its message: `.errors.` keeps it apart from our own. */
+export interface ServerError extends FieldError {
+  readonly key?: ErrorKey
+  readonly params?: Readonly<Record<string, string | number>>
 }
 
 /** A language-independent validation issue, formatted on read so locale changes never stale errors or caches. */
@@ -27,7 +33,7 @@ export type ValidationIssue =
 /** A message the schema writes itself. With a `key`, a translation takes its place. */
 interface WrittenText {
   readonly message: string
-  readonly key?: string
+  readonly key?: ErrorKey
   readonly params?: Params
 }
 
@@ -123,6 +129,8 @@ interface Context {
   readonly secret: boolean
   /** The secret path that holds `path`, if one does. */
   readonly secretAround: (path: string) => string | undefined
+  /** The `key` of the filter around, for the text it returns. */
+  readonly translation: Translation
 }
 
 const shown = (input: unknown, { secret }: Context): string => secret ? "<redacted>" : String(input)
@@ -136,14 +144,16 @@ const optionsOf = (ast: AST.AST | undefined): ReadonlyArray<AST.LiteralValue> | 
     ? ast.types.map((literal) => literal.literal)
     : undefined
 
+type Translation = Omit<WrittenText, "message">
+
 /** The `key` and `params` a schema annotates a message with. */
-const translationIn = ({ key, params }: Readonly<Record<string, unknown>> = {}): Omit<WrittenText, "message"> => {
-  if (!Predicate.isString(key)) return {}
+const translationIn = ({ key, params }: Readonly<Record<string, unknown>> = {}): Translation => {
+  if (!Predicate.isString(key) || !isErrorKey(key)) return {}
   return Predicate.isReadonlyObject(params) ? { key, params } : { key }
 }
 
 /** A message the schema writes on the part that failed, the way Effect's own formatter finds it. */
-const written = (issue: SchemaIssue.Issue): WrittenText | undefined => {
+const written = (issue: SchemaIssue.Issue, { translation }: Context): WrittenText | undefined => {
   const annotations: Readonly<Record<string, unknown>> | undefined = Match.value(issue).pipe(
     Match.tags({
       Pointer: () => undefined,
@@ -159,7 +169,10 @@ const written = (issue: SchemaIssue.Issue): WrittenText | undefined => {
     Match.orElse(() => "message")
   )
   const message = annotations?.[key]
-  return Predicate.isString(message) ? { message, ...translationIn(annotations) } : undefined
+  if (!Predicate.isString(message)) return undefined
+  const own = translationIn(annotations)
+  // The text a filter returns is on the issue inside, and its `key` on the filter.
+  return { message, ...(Predicate.isTagged(issue, "InvalidValue") && own.key === undefined ? translation : own) }
 }
 
 // People type a day, which is its midnight in UTC: with a limit at noon, that day is too early for a minimum and
@@ -342,25 +355,21 @@ const collect = (
   if (around !== undefined) {
     return collect(issue, path, override, { ...context, secret: true }).map((error) => ({ ...error, path: around }))
   }
-  const text: IssueText | undefined = override ?? written(issue)
+  const text: IssueText | undefined = override ?? written(issue, context)
   return Match.value(issue).pipe(
     Match.tags({
       Pointer: (pointer) => collect(pointer.issue, [...path, ...pointer.path], text, context),
-      Encoding: (encoding) => collect(encoding.issue, path, text, context),
+      Encoding: (encoding) => collect(encoding.issue, path, text, { ...context, translation: {} }),
       Composite: (composite) => {
         const inside = insideSecret(composite)
         const issues = inside === undefined ? composite.issues : [inside]
         return issues.flatMap((inner) => collect(inner, path, text, context))
       },
-      Filter: (filter) => {
-        const issues = collect(filter.issue, path, text ?? checkMessage(filter, context), context)
-        if (text !== undefined) return issues
-        // The text a filter returns is on the issue inside, and its `key` on the filter.
-        const translation = translationIn(filter.filter.annotations)
-        return issues.map((inner) =>
-          "message" in inner && inner.key === undefined ? { ...inner, ...translation } : inner
-        )
-      },
+      Filter: (filter) =>
+        collect(filter.issue, path, text ?? checkMessage(filter, context), {
+          ...context,
+          translation: translationIn(filter.filter.annotations)
+        }),
       AnyOf: (anyOf): Array<ValidationIssue> => {
         // No errors inside: no branch applied, so what is wrong is the tag.
         const tag = anyOf.issues.length === 0 ? context.openTagAt(join(path)) : undefined
@@ -404,7 +413,7 @@ export const issuesFor = <T, E>(
     const result = decode(candidate(root, draft), parseOptions)
     if (Result.isSuccess(result)) return Result.succeed(result.success)
     const issue = result.failure.issue
-    const secrets = secretPaths(issue, [])
+    const secrets = new Set(secretPaths(issue, []))
     const context: Context = {
       nodeAt: (path) => lookup(root, path, draft),
       openTagAt: (path) => openTag(root, draft, path),
@@ -413,7 +422,8 @@ export const issuesFor = <T, E>(
         return Array.isArray(held) ? held.length : 0
       },
       secret: false,
-      secretAround: (path) => secrets.find((secret) => contains(secret, path))
+      secretAround: (path) => around(path).find((outer) => secrets.has(outer)),
+      translation: {}
     }
     return Result.fail(collect(issue, [], undefined, context))
   }

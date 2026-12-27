@@ -712,6 +712,13 @@ describe("a message the schema writes itself", () => {
     ])
   })
 
+  it("stays as it is with a `key` that isn't for errors", () => {
+    const Annotated = Schema.Struct({
+      name: Schema.String.check(Schema.isMinLength(3, { message: "Too short!", key: "name" }))
+    })
+    assert.deepStrictEqual(errorsOf(Annotated, { name: "A" }), [{ path: "name", message: "Too short!" }])
+  })
+
   it("stays as it is without a translation", () => {
     assert.deepStrictEqual(errorsOf(Fields, draft, () => undefined), inEnglish)
   })
@@ -726,6 +733,23 @@ describe("a message the schema writes itself", () => {
       "Almeno 3 caratteri",
       "Scrivi ogni tag una volta",
       "Name each tag once"
+    ])
+  })
+
+  it("doesn't take the key of a check around it", () => {
+    const Zip = Schema.String.check(
+      Schema.makeFilter((zip) => zip.length === 5 || "Enter 5 digits")
+    )
+    const Address = Schema.Struct({ country: Schema.String, zip: Schema.String }).check(
+      Schema.makeFilter(({ country, zip }) => {
+        if (country !== "US") return "Country not supported"
+        const result = Schema.decodeResult(Zip)(zip)
+        return Result.isSuccess(result) || { path: ["zip"], issue: result.failure.issue }
+      }, { key: "address.errors.country" })
+    )
+    assert.deepStrictEqual(errorsOf(Address, { country: "US", zip: "12" }), [{ path: "zip", message: "Enter 5 digits" }])
+    assert.deepStrictEqual(errorsOf(Address, { country: "FR", zip: "12" }), [
+      { path: "", message: "address.errors.country" }
     ])
   })
 

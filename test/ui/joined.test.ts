@@ -22,7 +22,7 @@ const italian: OmegaForm.Messages = {
   "name.errors.short": "Almeno due lettere"
 }
 
-const NameForm = OmegaForm.extend({
+const NameForm = OmegaForm.bare.extend({
   trans: { from: Language, texts: (language) => language === "it" ? italian : undefined }
 }).make(
   "NameForm",
@@ -63,7 +63,7 @@ const starting = OmegaForm.renderer<string>((h, f) =>
       .on("input", ({ value }) => f.change(value))
   )
 )
-const FollowForm = OmegaForm.extend({ inputs: { starting } }).make("FollowForm", Schema.Struct({ name: Schema.NonEmptyString }), { followInitial: true })
+const FollowForm = OmegaForm.bare.extend({ inputs: { starting } }).make("FollowForm", Schema.Struct({ name: Schema.NonEmptyString }), { followInitial: true })
 const Message = UiSchema.TaggedEnum({ Loaded: {}, AskedToClose: {}, Closed: {} })
 
 const DialogPage = Html.component({

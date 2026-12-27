@@ -116,15 +116,86 @@ it.effect("doesn't focus the summary of a form nobody sent", () =>
 it.effect("sends no state for a form with a secret in `initial`", () =>
   Effect.gen(function*() {
     const page = yield* HtmlServer.renderToHtml(ContactPage, { initial: { password: Redacted.make("hunter2") } })
-    assert.notInclude(JSON.stringify(page.state), "hunter2")
+    assert.notInclude(HtmlServer.serializeState(page.state), "hunter2")
+    assert.notProperty(page.state, "/ContactPage/ContactForm[]")
   }))
 
-it("says as JSON everything a draft holds, except a file or a date", () => {
-  const draft = { a: undefined, b: null, c: 12n, e: ["", undefined, 1.5], f: { g: false } }
+it.effect("sends the state of a form whose secrets are empty", () =>
+  Effect.gen(function*() {
+    const page = yield* HtmlServer.renderToHtml(ContactPage, { initial: { name: "Ada" } })
+    assert.property(page.state, "/ContactPage/ContactForm[]")
+  }))
+
+const Chips = Schema.Struct({ chips: Schema.Array(Schema.Literals(["x", "y"])) })
+const ChipsForm = OmegaForm.init().make("ChipsForm", Chips)
+const ChipsPage = Html.component({
+  name: "ChipsPage",
+  props: Schema.Struct({ kind: Schema.Literals(["autocompletemultiple", "multiple"]) }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    ChipsForm.Form(h, {
+      props: { initial: { chips: ["x"] } },
+      view: ({ root }) => root(h.form).children(ChipsForm.Input(h, "chips", { kind: h.props.kind, attrs: { readonly: "" } }))
+    })
+})
+
+it.effect("keeps the values of a readonly list", () =>
+  Effect.gen(function*() {
+    for (const kind of ["autocompletemultiple", "multiple"] as const) {
+      const { html } = yield* HtmlServer.renderToHtml(ChipsPage, { kind })
+      const posted = OmegaForm.read(ChipsForm, sentBy(html))
+      assert.deepStrictEqual(posted.ok && posted.value, { chips: ["x"] }, kind)
+    }
+  }))
+
+const Answer = Schema.Struct({
+  reply: Schema.Union([
+    Schema.TaggedStruct("Consent", { answer: Schema.Boolean }),
+    Schema.TaggedStruct("Comment", { answer: Schema.NonEmptyString })
+  ])
+})
+const AnswerForm = OmegaForm.init().make("AnswerForm", Answer)
+const AnswerPage = Html.component({
+  name: "AnswerPage",
+  props: Schema.Struct({ from: Schema.optional(Schema.declare((_): _ is OmegaForm.Posted => true)) }),
+  model: Schema.Null,
+  message: Schema.Never
+}).make({
+  init: () => null,
+  update: ($) => $.model,
+  view: (h) =>
+    AnswerForm.Form(h, {
+      props: { initial: { reply: { _tag: "Consent", answer: true } }, ...h.props },
+      view: ({ root }) => root(h.form).children(AnswerForm.AutoGen(h))
+    })
+})
+
+it.effect("asks for the fields of another branch, and then saves them", () =>
+  Effect.gen(function*() {
+    const first = yield* HtmlServer.renderToHtml(AnswerPage, {})
+    assert.include(first.html, "name=\"reply._tag.drawn\" value=\"Consent\"")
+    const left = OmegaForm.read(
+      AnswerForm,
+      new URLSearchParams("reply._tag=&reply._tag=Comment&reply._tag.drawn=Consent&reply.answer=on&reply.answer.box=")
+    )
+    assert.isFalse(left.ok)
+    const second = yield* HtmlServer.renderToHtml(AnswerPage, { from: left.state })
+    assert.include(second.html, "name=\"reply._tag.drawn\" value=\"Comment\"")
+    assert.notInclude(second.html, "value=\"on\"")
+    const sent = new URLSearchParams("reply._tag=&reply._tag=Comment&reply._tag.drawn=Comment&reply.answer=Hi")
+    const posted = OmegaForm.read(AnswerForm, sent)
+    assert.deepStrictEqual(posted.ok && posted.value, { reply: { _tag: "Comment", answer: "Hi" } })
+  }))
+
+it("says as JSON everything a draft holds, except a file", () => {
+  const draft = { a: undefined, b: null, c: 12n, d: new Date(0), e: ["", undefined, 1.5], f: { g: false } }
   const json = Option.getOrThrow(toJson(draft))
   // SAFETY: it was JSON before.
   assert.deepStrictEqual(fromJson(JSON.parse(JSON.stringify(json)) as Schema.Json), draft)
   assert.isTrue(Option.isNone(toJson({ a: [new File([], "x")] })))
-  assert.isTrue(Option.isNone(toJson({ a: new Date(0) })))
   assert.isTrue(Option.isNone(toJson({ a: { "~": "undefined", text: "" } })))
 })

@@ -1,53 +1,26 @@
 # The branch `shop`
 
-One build with all our parts, on top of 0.1.2. It is only for our own build: nothing is merged from here.
-
-## What is in it
+`@omega-effect/form` 0.5.1 with what our app uses and the original lacks. It is only for our own build: nothing is merged
+from here. Each part has a branch of its own, as a draft for the original.
 
 | Branch | What |
 |---|---|
-| `form/draw-posted` | forms without JavaScript, with `form/method-post` |
-| `page-texts` | the language from the app, with `make-and-extend` |
-| `fix/write-one-field` | `write` on a form with one field |
-| `feat/leaving-unsaved` | `Leaving` and `Unsaved` |
-| `feat/schema-message-keys` | messages of a schema, by `key` |
-| `refactor/inputs-apart` | a field doesn't bring every input |
-| `feat/unfilled-rows` | `unfilledRows: "leaveOut"` |
-| `fix/pure-annotations` | marks for the bundler, only inserted |
-| `feat/bare` | a base with only the text inputs, without `AutoGen` |
-| `feat/follow-initial` | `followInitial`: a form with nothing unsaved takes a new `initial`, or the answer of its save |
+| `feat/follow-initial` | `followInitial`, and `start` on the `Field` of a renderer |
+| `feat/unfilled-rows` | `unfilledRows`, also in `OmegaForm.read` |
 | `feat/is-refused` | `isRefused` in the `view` of `Form` |
+| `feat/bare` | `OmegaForm.bare`, with `refactor/inputs-apart` |
+| `feat/base-types` | the types `AnyRenderer`, `Builtins` and `Merge` have a name outside |
+| `fix/leaving-state` | the server sends the state of what is under `Leaving` |
+| `feat/no-secret-state` | the server sends no state of a form with a secret in it |
 
-Only here:
+Only here: `TextInputs` is exported too, and `test/ui/joined.test.ts`.
 
-- The types `AnyRenderer`, `Base`, `Builtins`, `Merge` and `TextInputs` are exported, so an app can write down its base.
-- `OmegaForm.read` leaves out unfilled rows when the form does, also the ones its rule names.
-- The server doesn't send the state of a form whose draft holds a `Date`, as before `form/draw-posted`: a test of the app
-  asks for it. The browser then starts such a form from its props. In `form/draw-posted` a date is sent and comes back
-  as it was, so this can go once that test allows it.
-- `test/ui/joined.test.ts`.
+Not here any more: everything the original has taken, and `OmegaForm.Unsaved`, which only tests of the app used.
 
-## How the conflicts were joined
+## How the parts were joined
 
-The same repair is due on a branch once the other one is merged in the original.
-
-- **`form/draw-posted` with `page-texts`**, `src/ui/form.ts`: `share` takes `props`, with `from` and `trans` in it, and `reads`. In `SKILL.md` both lines stay, *Without JavaScript* and the new *Languages*.
-- **`Leaving` with `page-texts`**, `src/ui/form.ts`: **git finds no conflict**, but leaves two `reads` in one object, and the second drops the language. One block:
-
-  ```ts
-  reads: {
-    ...(page?.reads ?? {}) as PageTexts["reads"],
-    leaving: { … }
-  }
-  ```
-
-- **`feat/unfilled-rows` with `page-texts`**, `src/ui/form.ts` and `src/init.ts`: `unfilledRows` is one more of the `FormOptions`.
-- **`feat/bare` with `form/draw-posted` and `feat/unfilled-rows`**, `src/init.ts`: `schema` and `unfilledRows` are among
-  the parts every form has.
-
-- **`feat/follow-initial` with `Leaving`**, `src/ui/form.ts`: `ClickedReset` and `DiscardedChanges` both use `startAgain`,
-  so people who discard get the newest `initial`, and `restarted` counts `starts` up and ends `typing` for both. With `page-texts`, `feat/unfilled-rows` and `feat/bare`:
-  `followInitial` is one more of the `FormOptions`.
+- **`src/init.ts`**: `unfilledRows` and `followInitial` are options of `make`, also in `bare`.
+- **`src/ui/form.ts`**: both are among the `FormOptions`. Discarding in `Leaving` uses `startAgain`, as a reset does.
 
 ## Pack it
 
@@ -64,8 +37,7 @@ Then the patch, into a folder that doesn't exist yet:
 scripts/make-patch.sh "$HOME/.cache/omegaform-trial/shop-$head.tgz" /tmp/omegaform-patch
 ```
 
-In the app, with version 0.1.2 of the package, copy `/tmp/omegaform-patch/patch` to
-`patches/@omega-effect__form@0.1.2.patch` and run `pnpm install`.
+In the app, with version 0.5.1 of the package, copy `/tmp/omegaform-patch/patch` to
+`patches/@omega-effect__form@0.5.1.patch` and run `pnpm install`.
 
-Lines where only blanks differ stay as they were published. The README and the skill aren't in the patch, nor is
-`package.json`: it has to stay the published one, apart from its scripts.
+Lines where only blanks differ stay as they were published. The README, the skill and `package.json` aren't in the patch.

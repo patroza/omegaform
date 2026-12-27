@@ -26,20 +26,21 @@ export interface Session<E extends { readonly path: string } = FieldError> {
 /** Whether a secret of `node` has a value. */
 const tellsSecret = (node: Node | undefined, value: unknown): boolean => {
   if (node === undefined || value === undefined || value === null || value === "") return false
-  if (isLeaf(node)) return hidesSecret(node.ast)
+  if (isLeaf(node)) return hidesSecret(node)
   if (!Predicate.isObjectOrArray(value)) return node.type === "union" && tellsSecret(node.leaf, value)
   return Object.entries(value).some(([key, inside]) => tellsSecret(lookup(node, key, value), inside))
 }
 
 /**
- * With `root`, a session goes from the server to the browser with the page, so the form goes on from the elements and
- * the text already there. One with a secret or a file doesn't: the browser then draws the form from the start.
+ * A session goes from the server to the browser with the page, so the form goes on from the elements and the text
+ * already there. One with a value JSON can't say, or with a secret of `root`, doesn't: the browser then draws the form
+ * from the start.
  */
 export const sessionSchema = <E extends { readonly path: string } = FieldError>(root?: Node) => {
   const isSession = (value: unknown): value is Session<E> =>
     Predicate.isObject(value) && "state" in value && "shown" in value
   const forbid = (message: string) => Effect.fail(new SchemaIssue.Forbidden({ message }))
-  return Schema.declare(isSession, root && {
+  return Schema.declare(isSession, {
     toCodecJson: () =>
       Schema.link<Session<E>>()(
         Schema.Json,
@@ -52,7 +53,7 @@ export const sessionSchema = <E extends { readonly path: string } = FieldError>(
             const { baseline, draft } = session.state
             if (tellsSecret(root, draft) || tellsSecret(root, baseline)) return forbid("the form holds a secret")
             return Option.match(toJson(session), {
-              onNone: () => forbid("the form holds a value JSON can't say, such as a file or a date"),
+              onNone: () => forbid("the form holds a value JSON can't say, such as a file"),
               onSome: (json) => Effect.succeed(json)
             })
           }

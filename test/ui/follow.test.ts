@@ -45,12 +45,11 @@ const pageOf = (followInitial: boolean) => {
         h.button.on("click", Loaded.Loaded({ name: "three", revision: 3 })).children("Load three"),
         form.Form(h, {
           props: { initial: { ...record } },
-          view: ({ clear, isDirty, isRefused, reset, root, submit, values }) =>
+          view: ({ clear, isDirty, reset, root, submit, values }) =>
             root(h.form).children(
               form.Input(h, "name"),
               form.Errors(h),
               h.output(`${JSON.stringify(values.revision)} ${isDirty}`),
-              h.p.attr("data-testid", "refused").children(String(isRefused)),
               Write(h, {}),
               reset(h.button).children("Reset"),
               clear(h.button).children("Clear"),
@@ -64,7 +63,6 @@ const pageOf = (followInitial: boolean) => {
 const name = HtmlLocator.role("textbox", { name: "Name" })
 const button = (label: string) => HtmlLocator.role("button", { name: label })
 const output = Locator.tag("output")
-const refused = Locator.testId("refused")
 const summary = Locator.attr("data-omega-form", "summary")
 
 const open = (followInitial = true) =>
@@ -190,17 +188,6 @@ layer(Layer.mergeAll(TestHost.layer(), SaveSettings.layer), { buildPerTest: true
       yield* play.expect(name).toHaveValue("two")
     }))
 
-  it.effect("ends the refusal of the last save", () =>
-    Effect.gen(function*() {
-      const play = yield* open()
-      yield* play.click(button("Save"))
-      yield* refuse
-      yield* play.expect(refused).toHaveText("true")
-      yield* play.click(button("Load two"))
-      yield* play.expect(name).toHaveValue("two")
-      yield* play.expect(refused).toHaveText("false")
-    }))
-
   it.effect("is taken when a form nobody changed is refused, and the reason stays", () =>
     Effect.gen(function*() {
       const play = yield* open()
@@ -209,6 +196,5 @@ layer(Layer.mergeAll(TestHost.layer(), SaveSettings.layer), { buildPerTest: true
       yield* refuse
       yield* play.expect(name).toHaveValue("two")
       yield* play.expect(summary).toHaveText(/Out of date/)
-      yield* play.expect(refused).toHaveText("true")
     }))
 })
