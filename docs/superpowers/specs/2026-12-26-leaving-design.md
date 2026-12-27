@@ -28,34 +28,28 @@ Vue asks with `confirm()`, one text and its translation. Here the words are the 
 | A change is undone | The form is clean: no question |
 | A save succeeds, then the page navigates | No question |
 | A save is refused | Still a question |
-| Someone leaves during a save | They wait. Saved and clean, they go. Otherwise the question comes, also when a clean form was refused: the refusal would go unread. A refusal from before they wanted to leave doesn't count |
+| Someone leaves during a save | They wait. Saved and clean, they go. Otherwise the question comes, also when a clean form was refused: the refusal would go unread |
+| One form was refused earlier, and another saves | They go: that refusal was already seen |
+| A save closes the dialog, and someone follows a link in the meantime | Both: the link goes on, then the dialog closes |
 | `discard` during a save | Nothing: the write may already be done |
-| `discard` that takes work, such as deleting a draft | They wait while `Unsaved` has `saving`, then go. If it fails, the question comes back |
-| `discard` of something that never becomes clean | The question stays, with its buttons |
 | Written from outside during a save | Still dirty, so a question |
 | Two forms | One question. `discard` resets both |
-| A dialog over a page, each with its own `Leaving` | A link asks once, and `discard` resets both. Closing the dialog leaves the page alone |
+| A dialog over a page, each with its own `Leaving` | A link asks once, and `discard` resets both. Closing the dialog leaves the page alone. A newer link replaces the one waiting in the other, so there is never a second question |
 | A form disappears | It counts no more |
 | `reset` | Clean. `clear` too: the empty values are the new start |
 
 `discard` resets the forms, so one that stays on the page is clean and shows it. The next edit is held again.
 
-## What isn't an OmegaForm
-
-An app moves form by form, and has editors that never become an OmegaForm. `OmegaForm.Unsaved` reports for them with `dirty`, `saving` and `refused`, draws nothing, and emits `Discarded`. The shared key stays private: a component is one thing to learn, and can change inside.
-
-`discard` has one way: the forms hear it, and the target stays until all of them report that they are clean. An OmegaForm is clean at once.
-
 ## How it works
 
 - A report changes when a form becomes dirty or clean, not on each key. Only then is the `view` of `Leaving` drawn again, and the pages in it, being components, are not.
-- The form reports `dirty`, `saving` and `refused` to an optional shared key. Without a `Leaving` above, nothing is computed and `Leaving` isn't in the bundle.
+- The form reports `dirty`, `saving` and `refused`, with its id, to an optional shared key. `refused` is the outcome of the last save, not its errors, which can be an empty list. The id tells a new refusal from one already seen. Without a `Leaving` above, nothing is computed and `Leaving` isn't in the bundle.
 - One hold for all the forms: `router.block`, which `BrowserRouter` turns into the browser's warning too. Without a router, a `beforeunload` listener.
+- The router tells a new link only to the last hold. That one tells the others on the same router, and they forget the link they were waiting for: a dialog, the page under it or a panel beside it.
 - The router is looked up when the hold starts, so its lack isn't an error of the compiler: an app without one still keeps the tab and the dialog.
-- The last focused field is an element, so the server sends `null` for it. Without a JSON form, the browser would build everything under `Leaving` again.
 - The hold is a `Subscription.direct`. A Stream drops what waits in its queue when it stops, and a page that navigates right after its save stayed where it was.
 
-A small form, minified and with gzip: 152,307 bytes before, 152,551 with this change and no `Leaving`, 155,991 with it.
+A form with one field, minified and with gzip, on 2026-12-27: 137,157 bytes without `Leaving`, 140,320 with it.
 
 ## Approaches
 
@@ -67,8 +61,6 @@ A small form, minified and with gzip: 152,307 bytes before, 152,551 with this ch
 
 ## Known limits
 
-- Forms in a slot drawn in the `view` of `Leaving` aren't heard: Effect UI puts them beside it, not under it.
-- Something that never becomes clean after `Discarded` keeps people: they can only stay, or close the tab.
 - Closing a dialog isn't leaving the page, so a dialog with a form takes its own `Leaving`, also with one in the layout.
 - Back and forward can only be undone: the address changes and comes back.
 - The browser may not ask when the tab closes, above all on a phone. Only drafts save what people wrote.

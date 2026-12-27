@@ -20,15 +20,10 @@ const AppRoute = Route.union({
 })
 
 let answer = Deferred.makeUnsafe<void, OmegaForm.Rejected>()
-let addressAnswer = Deferred.makeUnsafe<void, OmegaForm.Rejected>()
 let history = Router.memoryHistory("/edit")
 
 class SaveProfile extends Command.Service<SaveProfile>()("SaveProfile", { error: OmegaForm.Rejected }) {
   static readonly layer = this.toLayer(() => Effect.suspend(() => Deferred.await(answer)))
-}
-
-class SaveAddress extends Command.Service<SaveAddress>()("SaveAddress", { error: OmegaForm.Rejected }) {
-  static readonly layer = this.toLayer(() => Effect.suspend(() => Deferred.await(addressAnswer)))
 }
 
 const form = OmegaForm.init()
@@ -36,9 +31,7 @@ const Profile = Schema.Struct({ name: Schema.NonEmptyString, nick: Schema.NullOr
 const ProfileForm = form.make("ProfileForm", Profile, {
   save: () => SaveProfile.make()
 })
-const AddressForm = form.make("AddressForm", Schema.Struct({ city: Schema.NonEmptyString }), {
-  save: () => SaveAddress.make()
-})
+const AddressForm = form.make("AddressForm", Schema.Struct({ city: Schema.NonEmptyString }))
 
 const Rename = Html.component({
   name: "Rename",
@@ -104,11 +97,7 @@ const EditPage = Html.component({
                 address
                   ? AddressForm.Form(h, {
                       props: { initial: { city: "London" } },
-                      view: ({ root, submit }) =>
-                        root(h.form).children(
-                          AddressForm.Input(h, "city"),
-                          submit(h.button).children("Save address")
-                        )
+                      view: ({ root }) => root(h.form).children(AddressForm.Input(h, "city"))
                     })
                   : null,
                 asking
@@ -123,6 +112,9 @@ const EditPage = Html.component({
 })
 
 const PageForm = form.make("PageForm", Profile, { save: () => SaveProfile.make() })
+const NickForm = form.make("NickForm", Schema.Struct({ nick: Schema.NullOr(Schema.String) }), {
+  save: () => SaveProfile.make()
+})
 
 const NestedPage = Html.component({
   name: "NestedPage",
@@ -150,6 +142,10 @@ const NestedPage = Html.component({
               view: ({ root, submit }) =>
                 root(h.form).children(PageForm.Input(h, "name"), submit(h.button).children("Save"))
             }),
+            NickForm.Form(h, {
+              view: ({ root, submit }) =>
+                root(h.form).children(NickForm.Input(h, "nick"), submit(h.button).children("Save second"))
+            }),
             asking
               ? h.div.attr("data-testid", "page question").children(discard(h.button).children("Discard"))
               : null,
@@ -174,10 +170,56 @@ const NestedPage = Html.component({
     )
 })
 
+/** Two panels side by side, under the `Leaving` of the layout. */
+const SiblingsPage = Html.component({
+  name: "SiblingsPage",
+  model: Schema.Null,
+  message: UiSchema.TaggedEnum({ FollowedLink: {} })
+}).make({
+  init: () => null,
+  update: ($) => $.run(Router.push(AppRoute, AppRoute.List()).pipe(Command.asNoop)),
+  view: (h) =>
+    OmegaForm.Leaving(h, {
+      view: () =>
+        h.div(
+          h.button.on("click", { _tag: "FollowedLink" }).children("List"),
+          OmegaForm.Leaving(h, {
+            key: "profile",
+            view: ({ asking, discard }) =>
+              h.div(
+                PageForm.Form(h, {
+                  props: { initial: { name: "Ada" } },
+                  view: ({ root, submit }) =>
+                    root(h.form).children(PageForm.Input(h, "name"), submit(h.button).children("Save"))
+                }),
+                asking
+                  ? h.div.attr("data-testid", "page question").children(discard(h.button).children("Discard"))
+                  : null
+              )
+          }),
+          OmegaForm.Leaving(h, {
+            key: "address",
+            view: ({ asking, discard, stay }) =>
+              h.div(
+                AddressForm.Form(h, {
+                  props: { initial: { city: "London" } },
+                  view: ({ root }) => root(h.form).children(AddressForm.Input(h, "city"))
+                }),
+                asking
+                  ? h.div.attr("data-testid", "question").children(
+                      stay(h.button).children("Stay"),
+                      discard(h.button).children("Discard")
+                    )
+                  : null
+              )
+          })
+        )
+    })
+})
+
 const layers = Layer.mergeAll(
   TestHost.layer(),
   SaveProfile.layer,
-  SaveAddress.layer,
   Layer.unwrap(Effect.sync(() => {
     history = Router.memoryHistory("/")
     return Router.memory({ routes: AppRoute, history })
@@ -188,7 +230,6 @@ layer(layers, { buildPerTest: true })("Leaving", (it) => {
   const open = (props = { goesOnSave: false, closesOnSave: false }) =>
     Effect.suspend(() => {
       answer = Deferred.makeUnsafe()
-      addressAnswer = Deferred.makeUnsafe()
       return Effect.andThen(Router.Router.use((router) => router.push(AppRoute.Edit())), HtmlPlay.make(EditPage, props))
     })
   const at = () => history.entries()[history.index()]
@@ -305,46 +346,42 @@ layer(layers, { buildPerTest: true })("Leaving", (it) => {
       expect(at()).toBe("/list")
     }))
 
-  it.effect("waits for the save, then goes, although another form was refused before", () =>
+  it.effect("asks also when the refusal has no errors", () =>
     Effect.gen(function*() {
       const play = yield* open()
-      // Refused, and clean: nobody loses anything here.
-      yield* play.click(button("Save address"))
-      yield* Deferred.fail(addressAnswer, new OmegaForm.Rejected({ errors: [{ path: "city", message: "unknown" }] }))
+      yield* play.click(button("Save"))
+      yield* play.click(button("List"))
+      yield* Deferred.fail(answer, new OmegaForm.Rejected({ errors: [] }))
+      yield* play.expect(question).toHaveCount(1)
+      expect(at()).toBe("/edit")
+    }))
+
+  it.effect("goes after a save, also when another form was refused before", () =>
+    Effect.gen(function*() {
+      const play = yield* openNested
+      yield* play.click(button("Save"))
+      yield* Deferred.fail(answer, refusal)
+      yield* play.expect(button("Save")).toHaveAttribute("data-loading", false)
+      answer = Deferred.makeUnsafe()
+      yield* play.type(textbox("Nick (optional)"), "Gracie")
+      yield* play.click(button("Save second"))
+      yield* play.click(button("List"))
+      expect(at()).toBe("/edit")
+      yield* Deferred.succeed(answer, undefined)
+      yield* play.expect(button("Save second")).toHaveAttribute("data-loading", false)
+      yield* play.expect(pageQuestion).toHaveCount(0)
+      expect(at()).toBe("/list")
+    }))
+
+  it.effect("keeps a link followed during a save that then closes the dialog", () =>
+    Effect.gen(function*() {
+      const play = yield* open({ goesOnSave: false, closesOnSave: true })
       yield* play.type(name, "Grace")
       yield* play.click(button("Save"))
       yield* play.click(button("List"))
       yield* Deferred.succeed(answer, undefined)
-      yield* play.expect(question).toHaveCount(0)
+      yield* play.expect(dialog).toHaveCount(0)
       expect(at()).toBe("/list")
-    }))
-
-  it.effect("asks for a refusal during the wait, also when another link is followed after it", () =>
-    Effect.gen(function*() {
-      const play = yield* open()
-      yield* play.click(button("Save"))
-      yield* play.click(button("Save address"))
-      yield* play.click(button("List"))
-      yield* Deferred.fail(answer, refusal)
-      yield* play.click(button("List"))
-      yield* play.expect(question).toHaveCount(0)
-      yield* Deferred.succeed(addressAnswer, undefined)
-      yield* play.expect(question).toHaveCount(1)
-      expect(at()).toBe("/edit")
-    }))
-
-  it.effect("asks when a form refused before is refused again", () =>
-    Effect.gen(function*() {
-      const play = yield* open()
-      yield* play.click(button("Save"))
-      yield* Deferred.fail(answer, refusal)
-      answer = Deferred.makeUnsafe()
-      yield* play.click(button("Save"))
-      yield* play.click(button("List"))
-      yield* play.expect(question).toHaveCount(0)
-      yield* Deferred.fail(answer, refusal)
-      yield* play.expect(question).toHaveCount(1)
-      expect(at()).toBe("/edit")
     }))
 
   it.effect("waits for the save, then asks when something else isn't saved", () =>
@@ -476,6 +513,48 @@ layer(layers, { buildPerTest: true })("Leaving", (it) => {
         expect(yield* held).toBe(true)
       }))
   }
+
+  for (const [first, second] of [["page", "dialog"], ["dialog", "page"]] as const) {
+    it.effect(`forgets the link the ${first} asked about when the ${second} asks about another`, () =>
+      Effect.gen(function*() {
+        const play = yield* openNested
+        const [mine, other] = first === "page" ? [pageQuestion, question] : [question, pageQuestion]
+        yield* first === "page" ? play.type(name, "Grace") : play.type(city, "Rome")
+        yield* play.click(button("List"))
+        yield* play.expect(mine).toHaveCount(1)
+        yield* first === "page" ? play.type(city, "Rome") : play.type(name, "Grace")
+        history.go(-1)
+        yield* play.expect(other).toHaveCount(1)
+        yield* play.expect(mine).toHaveCount(0)
+        yield* play.click(discard)
+        yield* play.expect(name).toHaveValue("Ada")
+        yield* play.expect(city).toHaveValue("London")
+        expect(at()).toBe("/")
+      }))
+  }
+
+  it.effect("forgets the link one panel waits for when the one beside it asks about another", () =>
+    Effect.gen(function*() {
+      answer = Deferred.makeUnsafe()
+      yield* Router.Router.use((router) => router.push(AppRoute.Edit()))
+      const play = yield* HtmlPlay.make(SiblingsPage, {})
+      yield* play.type(name, "Grace")
+      yield* play.click(button("Save"))
+      yield* play.click(button("List"))
+      yield* play.type(city, "Rome")
+      history.go(-1)
+      yield* play.expect(question).toHaveCount(1)
+      yield* play.click(stay)
+      yield* Deferred.succeed(answer, undefined)
+      yield* play.expect(button("Save")).toHaveAttribute("data-loading", false)
+      yield* play.expect(question).toHaveCount(0)
+      yield* play.expect(pageQuestion).toHaveCount(0)
+      expect(at()).toBe("/edit")
+      history.go(-1)
+      yield* play.click(discard)
+      yield* play.expect(city).toHaveValue("London")
+      expect(at()).toBe("/")
+    }))
 
   it.effect("closes a dialog without touching the page under it", () =>
     Effect.gen(function*() {

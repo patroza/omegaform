@@ -7,12 +7,9 @@ const Events = UiSchema.TaggedEnum({ Discarded: {} })
 const Message = UiSchema.TaggedEnum({ DiscardedChanges: {} })
 
 /**
- * Tells the `Leaving` above about changes in something that isn't an OmegaForm, such as an editor or a form not moved
- * yet. It draws nothing. An OmegaForm doesn't need it.
+ * Tells the `Leaving` above about changes in something that isn't an OmegaForm, such as an editor. It draws nothing.
  *
- * On `Discarded`, reset what people wrote and set `dirty` to `false`: only then they go on. If that takes work, such as
- * deleting a draft, set `saving` to `true` until it is done, and `refused` to `true` if it fails: the question comes
- * back.
+ * On `Discarded`, reset what people wrote. A link goes on right after it.
  *
  * @example
  * ```ts
@@ -27,9 +24,9 @@ export const Unsaved = Html.component({
   props: Schema.Struct({
     /** Something isn't saved. */
     dirty: Schema.Boolean,
-    /** Work is running: whoever leaves waits for it, without a question. */
+    /** A save is running: whoever leaves waits for it, without a question. */
     saving: Schema.optional(Schema.Boolean),
-    /** That work failed: whoever waited for it is asked, also when `dirty` is `false`. */
+    /** The last save failed: whoever waited for it is asked, also when `dirty` is `false`. */
     refused: Schema.optional(Schema.Boolean)
   }),
   model: Schema.Null,
@@ -39,19 +36,12 @@ export const Unsaved = Html.component({
     leaving: {
       provider: LeavingKey,
       optional: true,
-      report: (_model, { dirty, refused, saving = false }, id) => ({
-        dirty,
-        saving,
-        refused: refused === true ? id("leaving") : undefined
-      }),
+      report: (_, { dirty, refused = false, saving = false }, id) => ({ form: id("form"), dirty, saving, refused }),
       onChange: () => Message.DiscardedChanges()
     }
   }
 }).make({
   init: () => null,
-  update: ($) => {
-    const { dirty, refused, saving } = $.props
-    return saving !== true && (dirty || refused === true) ? $.emit(Events.Discarded()) : $.model
-  },
+  update: ($) => $.props.dirty && $.props.saving !== true ? $.emit(Events.Discarded()) : $.model,
   view: () => View.text("")
 })
