@@ -3,6 +3,7 @@ import type { Component } from "effect/ui"
 import type { At, Path } from "./core/path.ts"
 import type { Initial } from "./core/shape.ts"
 import { mergeTrans, resolveTrans, type TransInput } from "./core/trans.ts"
+import type { UnfilledRows } from "./core/unfilled.ts"
 import { autoGenFor } from "./ui/autogen.ts"
 import type { Classes } from "./ui/classes.ts"
 import { errorsFor, summaryWith, type SummaryView } from "./ui/errors.ts"
@@ -67,6 +68,8 @@ const componentsFor = <const Name extends string, T, E, A, R, Reg>(
   return {
     /** The schema given to `make`, for `OmegaForm.read`. */
     schema,
+    /** As given to `make`, for `OmegaForm.read`. */
+    unfilledRows: options.unfilledRows,
     /**
      * The form. Its `view` receives the parts to attach to your markup. `Input`, `AutoGen`, `Errors` and `Status` work
      * only inside it.
@@ -168,6 +171,14 @@ type Components<Name extends string, T, E, A, R, Reg> = ReturnType<typeof compon
 type MakeOptions = {
   /** Where `trans` looks for labels first: with `"signup"`, the label for `name` is `signup.fields.name`. */
   readonly i18nNamespace?: string
+  /**
+   * What happens to a row of fields nobody filled in. Without it the row is an error, as any other. With `"leaveOut"`
+   * the form is saved without the row; while something else is wrong, it stays on the page.
+   *
+   * A row with a field that always has a value, such as a choice, is never empty. Give a function for those: it gets
+   * the row as people left it, and a row it returns `true` for is left out too.
+   */
+  readonly unfilledRows?: UnfilledRows
 }
 
 /** `Needs` is what every form requires above it: the provider its texts come from, or nothing. */
@@ -337,13 +348,14 @@ const makeWith = <Reg>({
   <const Name extends string, T, E, A, R>(
     name: Name,
     schema: Schema.Codec<T, E>,
-    options?: { readonly i18nNamespace?: string; readonly save?: SaveWith<T, A, R> | undefined }
+    options?: MakeOptions & { readonly save?: SaveWith<T, A, R> | undefined }
   ) =>
     componentsFor(name, schema, registry, { wrapper, errors, classes }, {
       trans,
       provided,
       i18nNamespace: options?.i18nNamespace,
-      save: options?.save
+      save: options?.save,
+      unfilledRows: options?.unfilledRows
     })
 
 type AnyOptions = LookOptions & {

@@ -440,3 +440,44 @@ describe("a post nobody should trust", () => {
     assert.isBelow(performance.now() - before, 3000)
   })
 })
+
+describe("rows nobody filled in", () => {
+  const schema = Schema.Struct({
+    people: Schema.Array(Schema.Struct({ name: Schema.NonEmptyString, age: Schema.Finite }))
+  })
+  const row = (index: number, name: string, age: string): Pairs => [
+    [`people.${index}.name`, name],
+    [`people.${index}.age`, age]
+  ]
+
+  it("are errors, unless the form leaves them out", () => {
+    const data = post(...row(0, "", ""), ...row(1, "Ada", "36"))
+    assert.deepStrictEqual(issuesIn(read({ schema }, data)).map(({ path }) => path), ["people.0.name", "people.0.age"])
+    const posted = read({ schema, unfilledRows: "leaveOut" }, data)
+    assert.deepStrictEqual(posted.ok ? posted.value : issuesIn(posted), { people: [{ name: "Ada", age: 36 }] })
+    // A refused save names the rows it got, so the page draws only those.
+    assert.deepStrictEqual(draftIn(posted), { people: [{ name: "Ada", age: 36 }] })
+  })
+
+  it("are also the ones a rule names", () => {
+    const Guests = Schema.Struct({
+      people: Schema.Array(Schema.Struct({ name: Schema.NonEmptyString, kind: Schema.Literals(["guest", "member"]) }))
+    })
+    const data = post(
+      ["people.0.name", ""], ["people.0.kind", "guest"], ["people.1.name", "Ada"], ["people.1.kind", "member"]
+    )
+    const posted = read({ schema: Guests, unfilledRows: ({ name }) => name === undefined || name === "" }, data)
+    const people = [{ name: "Ada", kind: "member" }] as const
+    assert.deepStrictEqual(posted.ok ? posted.value : issuesIn(posted), { people })
+    assert.deepStrictEqual(draftIn(posted), { people })
+    assert.isFalse(read({ schema: Guests, unfilledRows: "leaveOut" }, data).ok)
+  })
+
+  it("stay on the page while another row is wrong", () => {
+    const posted = read({ schema, unfilledRows: "leaveOut" }, post(...row(0, "", ""), ...row(1, "", "36")))
+    assert.deepStrictEqual(issuesIn(posted).map(({ path }) => path), ["people.1.name"])
+    assert.deepStrictEqual(draftIn(posted), {
+      people: [{ name: "" }, { name: "", age: 36 }]
+    })
+  })
+})

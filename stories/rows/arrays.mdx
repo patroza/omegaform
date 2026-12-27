@@ -149,6 +149,20 @@ trans: {
 }
 ```
 
+## Rows nobody filled in
+
+A form that starts with a few empty rows shouldn't ask for all of them. With `unfilledRows: "leaveOut"`, the form saves without the empty rows, and takes them off the page once the values are valid:
+
+```ts
+const TeamForm = form.make("TeamForm", Team, { unfilledRows: "leaveOut" })
+```
+
+A row with a field that always has a value, such as a choice, is never empty. Give a function for those rows. It gets the row as people left it, and returns `true` to leave the row out:
+
+```ts
+const GuestForm = form.make("GuestForm", Guests, { unfilledRows: (row) => !row.name })
+```
+
 ## Where the focus goes
 
 <Markdown>{`

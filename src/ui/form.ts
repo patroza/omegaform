@@ -24,6 +24,7 @@ import {
 import type { Holds, Initial, Listed, RootDraft, Tagged, TagOf } from "../core/shape.ts"
 import { type FormState, indexPath, isDirty, rejections, rowPath, rows, saved, unfilled } from "../core/state.ts"
 import { isErrorKey, mergeTrans, resolveTrans, type Trans, type TransInput } from "../core/trans.ts"
+import { removeUnfilled, type UnfilledRows, withoutUnfilled } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
 import { type Classes, marked, replaceable } from "./classes.ts"
 import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
@@ -399,6 +400,7 @@ export interface ProviderTexts {
 export type FormOptions<T, A, R> = Texts & {
   readonly save?: SaveWith<T, A, R> | undefined
   readonly provided?: ProviderTexts | undefined
+  readonly unfilledRows?: UnfilledRows | undefined
 }
 
 export const formFor = <const Name extends string, T, E, A = T, R = never>(
@@ -410,7 +412,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   const { provided, save } = options
   const baseTrans = resolveTrans(options.trans)
   const root = describe(schema)
-  const decoder = decoderFor(issuesFor(schema))
+  const { unfilledRows } = options
+  const validate = issuesFor(schema)
+  const decoder = decoderFor(unfilledRows === undefined ? validate : withoutUnfilled(validate, unfilledRows))
   const readField = fieldReaderFor(root, options)
   const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.declare((_): _ is A => true) } })
 
@@ -599,7 +603,11 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       SubmittedForm: ($) => {
         if ($.model.saving) return $.model
         const missing = missingIn($.model.session.state, $.collected)
-        const { session, value } = trySubmit(decoder, $.model.session, missing.length > 0)
+        const tried = trySubmit(decoder, $.model.session, missing.length > 0)
+        // Only a valid draft loses its blank rows on the page: the errors of `save` name the rows it got.
+        const { session, value } = unfilledRows !== undefined && Option.isSome(tried.value)
+          ? trySubmit(decoder, removeUnfilled(root, $.model.session, unfilledRows))
+          : tried
         const next = $.evolve({ session, missing, removed: undefined })
         if (Option.isNone(value)) {
           return next.run(

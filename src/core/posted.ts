@@ -18,6 +18,7 @@ import { around, child, get, segments, set } from "./path.ts"
 import type { Session } from "./session.ts"
 import type { Initial } from "./shape.ts"
 import { indexPath, init, replace, submit, unfilled } from "./state.ts"
+import { removeUnfilled, type UnfilledRows, withoutUnfilled } from "./unfilled.ts"
 import { parseTime } from "./time.ts"
 import { issuesFor, type ServerError, type ValidationIssue } from "./validate.ts"
 
@@ -316,8 +317,9 @@ const isAlwaysSent = (node: Node) =>
 
 const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
   const root = describe(schema)
-  const validate = issuesFor(schema)
-  return (entries: PostedEntries, initial: unknown): Read<unknown> => {
+  const strict = issuesFor(schema)
+  return (entries: PostedEntries, initial: unknown, unfilledRows: UnfilledRows | undefined): Read<unknown> => {
+    const validate = unfilledRows === undefined ? strict : withoutUnfilled(strict, unfilledRows)
     const sent = sentIn(entries)
     const sentAt = (path: string) => segments(path).reduce((at: Sent | undefined, key) => at?.inside.get(key), sent)
     const start = init(root, initial)
@@ -363,7 +365,14 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
       session: { state: submit({ ...replace(root, state, kept.value), baseline }), shown, isValid: shown.length === 0 }
     }
     return Result.isSuccess(result) && unseen.length === 0
-      ? { ok: true, value: result.success, state: posted }
+      ? {
+          ok: true,
+          value: result.success,
+          // The errors of a refused save name the rows it got.
+          state: unfilledRows === undefined
+            ? posted
+            : { ...posted, session: removeUnfilled(root, posted.session, unfilledRows) }
+        }
       : { ok: false, state: posted }
   }
 })
@@ -389,7 +398,7 @@ const readerFor = memoize((schema: Schema.Codec<unknown, unknown>) => {
  * ```
  */
 export const read = <T, E>(
-  form: { readonly schema: Schema.Codec<T, E> },
+  form: { readonly schema: Schema.Codec<T, E>; readonly unfilledRows?: UnfilledRows | undefined },
   data: PostedEntries,
   options?: {
     /**
@@ -399,4 +408,4 @@ export const read = <T, E>(
   }
 ): Read<T> =>
   // SAFETY: the reader of a schema decodes with that schema.
-  readerFor(form.schema)(data, options?.initial) as Read<T>
+  readerFor(form.schema)(data, options?.initial, form.unfilledRows) as Read<T>
