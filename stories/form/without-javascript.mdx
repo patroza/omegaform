@@ -72,7 +72,7 @@ After a post with errors, passwords and files come back empty. If such a field h
 
 If you use `Schema.String` for a password and draw the input yourself, the password comes back like any other text. Use `Schema.Redacted` instead.
 
-This applies only to the post. A secret in `initial` goes to the page like any other value, so don't pass anything that people shouldn't see.
+This applies only to the post. A secret in `initial` goes into its field like any other value, so don't pass anything that people shouldn't see. The page doesn't hold it a second time: the server leaves out the state of such a form, and the browser starts it from the `initial` its own code gives. What people typed before stays.
 
 ## What each input does
 
