@@ -511,7 +511,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   const Form = Html.component({
     name,
     props,
-    model: FormModel,
+    model: Schema.Struct({ ...FormModel.fields, session: sessionSchema<ValidationIssue>(root) }),
     message: FormMessage,
     events: Events,
     shares: {
