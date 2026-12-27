@@ -19,7 +19,10 @@ One build with all our parts, on top of 0.1.2. It is only for our own build: not
 Only here:
 
 - The types `AnyRenderer`, `Base`, `Builtins`, `Merge` and `TextInputs` are exported, so an app can write down its base.
-- `OmegaForm.read` leaves out unfilled rows when the form does.
+- `OmegaForm.read` leaves out unfilled rows when the form does, also the ones its rule names.
+- The server doesn't send the state of a form whose draft holds a `Date`, as before `form/draw-posted`: a test of the app
+  asks for it. The browser then starts such a form from its props. In `form/draw-posted` a date is sent and comes back
+  as it was, so this can go once that test allows it.
 - `test/ui/joined.test.ts`.
 
 ## How the conflicts were joined
@@ -37,7 +40,6 @@ The same repair is due on a branch once the other one is merged in the original.
   ```
 
 - **`feat/unfilled-rows` with `page-texts`**, `src/ui/form.ts` and `src/init.ts`: `unfilledRows` is one more of the `FormOptions`.
-
 - **`feat/bare` with `form/draw-posted` and `feat/unfilled-rows`**, `src/init.ts`: `schema` and `unfilledRows` are among
   the parts every form has.
 
@@ -50,12 +52,14 @@ head=$(git rev-parse --short=10 HEAD)
 pnpm pack --out "$HOME/.cache/omegaform-trial/shop-$head.tgz"
 ```
 
-In the app, with the published version this branch starts from:
+Then the patch, into a folder that doesn't exist yet:
 
 ```sh
-pnpm patch @omega-effect/form@0.1.2 --edit-dir /tmp/omegaform-patch
-# Empty it first, or files that no longer exist stay.
-rm -r /tmp/omegaform-patch/dist/package
-tar xzf "$HOME/.cache/omegaform-trial/shop-<head>.tgz" -C /tmp/omegaform-patch --strip-components=1
-pnpm patch-commit /tmp/omegaform-patch
+scripts/make-patch.sh "$HOME/.cache/omegaform-trial/shop-$head.tgz" /tmp/omegaform-patch
 ```
+
+In the app, with version 0.1.2 of the package, copy `/tmp/omegaform-patch/patch` to
+`patches/@omega-effect__form@0.1.2.patch` and run `pnpm install`.
+
+Lines where only blanks differ stay as they were published. The README and the skill aren't in the patch, nor is
+`package.json`: it has to stay the published one, apart from its scripts.

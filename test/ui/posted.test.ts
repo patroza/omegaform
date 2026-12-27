@@ -119,11 +119,12 @@ it.effect("sends no state for a form with a secret in `initial`", () =>
     assert.notInclude(JSON.stringify(page.state), "hunter2")
   }))
 
-it("says as JSON everything a draft holds, except a file", () => {
-  const draft = { a: undefined, b: null, c: 12n, d: new Date(0), e: ["", undefined, 1.5], f: { g: false } }
+it("says as JSON everything a draft holds, except a file or a date", () => {
+  const draft = { a: undefined, b: null, c: 12n, e: ["", undefined, 1.5], f: { g: false } }
   const json = Option.getOrThrow(toJson(draft))
   // SAFETY: it was JSON before.
   assert.deepStrictEqual(fromJson(JSON.parse(JSON.stringify(json)) as Schema.Json), draft)
   assert.isTrue(Option.isNone(toJson({ a: [new File([], "x")] })))
+  assert.isTrue(Option.isNone(toJson({ a: new Date(0) })))
   assert.isTrue(Option.isNone(toJson({ a: { "~": "undefined", text: "" } })))
 })

@@ -41,7 +41,7 @@ export const sessionSchema = <E extends { readonly path: string } = FieldError>(
             const { baseline, draft } = session.state
             if (tellsSecret(root, draft) || tellsSecret(root, baseline)) return forbid("the form holds a secret")
             return Option.match(toJson(session), {
-              onNone: () => forbid("the form holds a value JSON can't say, such as a file"),
+              onNone: () => forbid("the form holds a value JSON can't say, such as a file or a date"),
               onSome: (json) => Effect.succeed(json)
             })
           }

@@ -304,7 +304,7 @@ describe("rows nobody filled in", () => {
       ["people.0.name", ""], ["people.0.kind", "guest"], ["people.1.name", "Ada"], ["people.1.kind", "member"]
     )
     const posted = read({ schema: Guests, unfilledRows: ({ name }) => name === undefined || name === "" }, data)
-    const people = [{ name: "Ada", kind: "member" }]
+    const people = [{ name: "Ada", kind: "member" }] as const
     assert.deepStrictEqual(posted.ok ? posted.value : issuesIn(posted), { people })
     assert.deepStrictEqual(draftIn(posted), { people })
     assert.isFalse(read({ schema: Guests, unfilledRows: "leaveOut" }, data).ok)
