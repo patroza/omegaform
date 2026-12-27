@@ -43,6 +43,21 @@ If people have nothing to lose in a form, such as a search, set `askBeforeLeavin
 SearchForm.Form(h, { props: { askBeforeLeaving: false }, /* … */ })
 ```
 
+## Something that isn't an OmegaForm
+
+An editor of your own can use the same question. Put `Unsaved` in it. It draws nothing.
+
+```ts
+OmegaForm.Unsaved(h, {
+  props: { dirty: text !== saved },
+  onEmit: { Discarded: () => Message.DiscardedText() }
+})
+```
+
+On `Discarded`, reset the editor. A link goes on right after that, so `Leaving` doesn't wait for work that the reset starts.
+
+If the editor saves by itself, pass `saving` while it does, and `refused` if the last save failed. `Leaving` then waits and asks as it does for a form.
+
 ## The three ways to leave
 
 <Markdown>{`
