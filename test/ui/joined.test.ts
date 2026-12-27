@@ -56,7 +56,14 @@ const Page = Html.component({ name: "Page", props: pageProps, model: Schema.Null
 
 const App = Component.provide(Page, [Language])
 
-const FollowForm = OmegaForm.make("FollowForm", Schema.Struct({ name: Schema.NonEmptyString }), { followInitial: true })
+const starting = OmegaForm.renderer<string>((h, f) =>
+  f.wrap(
+    f.control(h.input.attr("data-start", String(f.start)))
+      .value(f.value ?? "")
+      .on("input", ({ value }) => f.change(value))
+  )
+)
+const FollowForm = OmegaForm.extend({ inputs: { starting } }).make("FollowForm", Schema.Struct({ name: Schema.NonEmptyString }), { followInitial: true })
 const Message = UiSchema.TaggedEnum({ Loaded: {}, AskedToClose: {}, Closed: {} })
 
 const DialogPage = Html.component({
@@ -81,7 +88,7 @@ const DialogPage = Html.component({
           asking ? question(h.div).children(discard(h.button).children("Discard")) : null,
           FollowForm.Form(h, {
             props: { initial: { name } },
-            view: ({ root }) => root(h.form).children(FollowForm.Input(h, "name"))
+            view: ({ root }) => root(h.form).children(FollowForm.Input(h, "name", { kind: "starting" }))
           })
         )
     })
@@ -106,8 +113,10 @@ layer(TestHost.layer(), { buildPerTest: true })("a form inside Leaving", (it) =>
       yield* press("Load")
       yield* press("Close")
       yield* play.expect(name).toHaveValue("mine")
+      yield* play.expect(name).toHaveAttribute("data-start", "0")
       yield* press("Discard")
       yield* play.expect(name).toHaveValue("two")
+      yield* play.expect(name).toHaveAttribute("data-start", "1")
     }))
 })
 

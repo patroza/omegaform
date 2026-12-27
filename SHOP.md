@@ -46,7 +46,7 @@ The same repair is due on a branch once the other one is merged in the original.
   the parts every form has.
 
 - **`feat/follow-initial` with `Leaving`**, `src/ui/form.ts`: `ClickedReset` and `DiscardedChanges` both use `startAgain`,
-  so people who discard get the newest `initial`. With `page-texts`, `feat/unfilled-rows` and `feat/bare`:
+  so people who discard get the newest `initial`, and `restarted` counts `starts` up for both. With `page-texts`, `feat/unfilled-rows` and `feat/bare`:
   `followInitial` is one more of the `FormOptions`.
 
 ## Pack it

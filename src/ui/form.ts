@@ -23,7 +23,18 @@ import {
   trySubmit
 } from "../core/session.ts"
 import type { Holds, Initial, Listed, RootDraft, Tagged, TagOf } from "../core/shape.ts"
-import { type FormState, indexPath, isDirty, rejections, rowPath, rows, saved, unfilled } from "../core/state.ts"
+import {
+  adopt,
+  type FormState,
+  indexPath,
+  isDirty,
+  isStart,
+  rejections,
+  rowPath,
+  rows,
+  saved,
+  unfilled
+} from "../core/state.ts"
 import { mergeTrans, resolveTrans, type Trans, type TransInput } from "../core/trans.ts"
 import { removeUnfilled, type UnfilledRows, withoutUnfilled } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
@@ -203,6 +214,7 @@ export const FormMessage = UiSchema.TaggedEnum({
   RemovedStruct: { path: Schema.String },
   SubmittedForm: {},
   ChangedInitial: {},
+  LeftControl: {},
   ClickedReset: {},
   ClickedClear: {},
   DiscardedChanges: {},
@@ -221,7 +233,12 @@ const FormModel = Schema.Struct({
   missing: Schema.Array(Schema.String),
   removed: Schema.UndefinedOr(Schema.Struct({ path: Schema.String, row: Schema.Finite, left: Schema.Finite })),
   /** With `followInitial`, when an `initial` came that the form hasn't taken yet. */
-  newer: Schema.UndefinedOr(Schema.Literals(["before the save", "while saving"]))
+  newer: Schema.UndefinedOr(Schema.Literals(["before the save", "while saving"])),
+  /** How often the form started again. The fields in `kept` were being edited then, and stay at an earlier count. */
+  starts: Schema.Struct({
+    now: Schema.Finite,
+    kept: Schema.Array(Schema.Struct({ path: Schema.String, start: Schema.Finite }))
+  })
 })
 
 export const Report = UiSchema.TaggedEnum({
@@ -380,6 +397,13 @@ export type FormOptions<T, E, A, R> = Texts & {
   readonly followInitial?: FollowInitial<T, E, A> | undefined
 }
 
+type Starts = typeof FormModel.Type["starts"]
+
+const startAt = ({ kept, now }: Starts, path: string) =>
+  kept.find((field) => contains(field.path, path))?.start ?? now
+
+const startedAgain = ({ now }: Starts): Starts => ({ now: now + 1, kept: [] })
+
 export const formFor = <const Name extends string, T, E, A = T, R = never>(
   name: Name,
   schema: Schema.Codec<T, E>,
@@ -413,7 +437,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   ) => missing.length === 0 ? missing : Arr.intersection(missingIn(state, collected), missing)
 
   const share = (
-    { missing, rejected, removed, saving, session }: typeof FormModel.Type,
+    { missing, rejected, removed, saving, session, starts }: typeof FormModel.Type,
     collected: ReadonlyArray<Report>,
     { from, trans: override }: FormProps<E>,
     reads: { readonly page: unknown }
@@ -462,6 +486,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       trans,
       fields,
       summary: summaryOf(collected),
+      startAt: (path) => startAt(starts, path),
       labels: Object.fromEntries(generatedIn(collected).flatMap(({ labels }) => Object.entries(labels))),
       isOut: isOutIn(collected)
     }
@@ -473,8 +498,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   // SAFETY: `result` is what `save` succeeded with. Without `save`, `A` is `T`.
   const submitted = ({ result }: { readonly result: unknown }) => Events.Submitted({ value: result as A })
 
-  const restarted = (session: Session<ValidationIssue>) => ({
+  const restarted = (session: Session<ValidationIssue>, { starts }: typeof FormModel.Type) => ({
     session,
+    starts: startedAgain(starts),
     sent: undefined,
     rejected: [],
     missing: [],
@@ -482,15 +508,29 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     newer: undefined
   })
 
+  type Start = Pick<typeof FormModel.Type, "session" | "newer" | "starts">
+
   /** Takes the newest `initial` when nothing is unsaved. */
-  const settled = (
-    session: Session<ValidationIssue>,
-    newer: typeof FormModel.Type["newer"],
-    { initial }: FormProps<E>
-  ): Pick<typeof FormModel.Type, "session" | "newer"> =>
+  const settled = ({ newer, session, starts }: Start, { initial }: FormProps<E>): Start =>
     newer === undefined || isDirty(session.state)
-      ? { session, newer: newer && "before the save" }
-      : { session: followSession(root, session, initial), newer: undefined }
+      ? { session, newer: newer && "before the save", starts }
+      : { session: followSession(root, session, initial), newer: undefined, starts: startedAgain(starts) }
+
+  /**
+   * Starts from what `save` answered: the page may give the same `initial` again, so only the answer says what the
+   * server made of the values. Only what people wrote since the submit stays.
+   */
+  const answered = ({ newer, session, starts }: Start, answer: Initial<E>, { initial }: FormProps<E>): Start => {
+    if (!isDirty(session.state)) {
+      return { session: followSession(root, session, answer), newer: undefined, starts: startedAgain(starts) }
+    }
+    const { kept, state } = adopt(root, session.state, answer)
+    return {
+      session: { ...session, state, isValid: undefined },
+      newer: newer === undefined || isStart(root, state, initial) ? undefined : "before the save",
+      starts: { now: starts.now + 1, kept: kept.map((path) => ({ path, start: startAt(starts, path) })) }
+    }
+  }
 
   /** From the newest `initial` when one is waiting, else from where the form started or last saved. */
   const startAgain = ({ newer, session }: typeof FormModel.Type, { initial }: FormProps<E>) =>
@@ -541,7 +581,8 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       rejected: $.props.from?.rejected ?? [],
       missing: [],
       removed: undefined,
-      newer: undefined
+      newer: undefined,
+      starts: { now: 0, kept: [] }
     }),
     update: {
       ChangedField: ($, { path, value }) => {
@@ -626,33 +667,44 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       ChangedInitial: ($) => {
         const { saving, session } = $.model
         if (saving) return $.evolve({ newer: "while saving" })
-        const next = settled(session, "before the save", $.props)
+        if (isStart(root, session.state, $.props.initial)) return $.evolve({ newer: undefined })
+        const next = settled({ ...$.model, newer: "before the save" }, $.props)
         return next.newer === undefined
           ? $.evolve({ ...next, rejected: [], missing: [], removed: undefined })
           : $.evolve(next)
       },
-      ClickedReset: ($) => $.evolve(restarted(startAgain($.model, $.props))),
+      // People undid their edits by hand. The form waits until now, so no text changes under their fingers.
+      LeftControl: ($) => {
+        const { newer, saving, session } = $.model
+        return newer === undefined || saving || isDirty(session.state)
+          ? $.model
+          : $.evolve({ ...settled($.model, $.props), rejected: [], missing: [], removed: undefined })
+      },
+      ClickedReset: ($) => $.evolve(restarted(startAgain($.model, $.props), $.model)),
       // While it saves, what people would discard may already be on the server.
       DiscardedChanges: ($) =>
         $.props.askBeforeLeaving === false || $.model.saving
           ? $.model
-          : $.evolve(restarted(startAgain($.model, $.props))),
-      ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session))),
+          : $.evolve(restarted(startAgain($.model, $.props), $.model)),
+      ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session), $.model)),
       Saved: ($, { answer, result }) => {
-        const { newer, sent, session } = $.model
-        const next = sent === undefined ? session : { ...session, state: saved(session.state, sent) }
+        const { newer, sent, starts } = $.model
+        const session = sent === undefined
+          ? $.model.session
+          : { ...$.model.session, state: saved($.model.session.state, sent) }
         // One from before the save lacks what people saved.
-        const fresh = newer === "while saving" ? newer : undefined
-        // The page may give the same `initial` again, so only the answer says what the server made of the values.
-        const start = fresh === undefined && answer !== undefined && !isDirty(next.state)
-          ? { session: followSession(root, next, answer), newer: undefined }
-          : settled(next, fresh, $.props)
+        const next: Start = { session, newer: newer === "while saving" ? newer : undefined, starts }
+        // An `initial` that came meanwhile may be newer than the answer.
+        // SAFETY: `ShownSaving` puts in `answer` what `followInitial` returned.
+        const start = answer === undefined || (next.newer !== undefined && !isDirty(session.state))
+          ? settled(next, $.props)
+          : answered(next, answer as Initial<E>, $.props)
         return $.evolve({ saving: false, sent: undefined, ...start }).emit(submitted({ result }))
       },
       Refused: ($, { errors }) => {
         const rejected = $.model.sent === undefined ? [] : errors
         const summary = rejected.length > 0 ? summaryOf($.collected) : undefined
-        const next = settled($.model.session, $.model.newer, $.props)
+        const next = settled($.model, $.props)
         return $.evolve({ saving: false, sent: undefined, rejected, ...next }).run(FocusRejected.make({ summary }))
       }
     },
@@ -674,7 +726,10 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       }, form.summary ?? p.id("rows"))
       return {
         root: postedByDefault(
-          p.part("form", (b) => b.ref(Root).attr("novalidate", "").on("submit", FormMessage.SubmittedForm()))
+          p.part("form", (b) => {
+            const form = b.ref(Root).attr("novalidate", "").on("submit", FormMessage.SubmittedForm())
+            return followInitial === false ? form : form.on("focusout", FormMessage.LeftControl())
+          })
         ),
         submit: replaceable(submit, shared),
         reset: p.part("button", (b) => b.attr("type", "button").on("click", FormMessage.ClickedReset())),
