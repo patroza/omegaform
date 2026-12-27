@@ -1,4 +1,4 @@
-import { Array as Arr, Console, Effect, Option, pipe, Predicate, Schema } from "effect"
+import { Array as Arr, Console, Effect, Equal, Option, pipe, Predicate, Schema } from "effect"
 import { Command, Component, Renderer, UiSchema, View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { FormFocusInvalid } from "effect/ui/kit"
@@ -13,6 +13,7 @@ import {
   changeField,
   clearSession,
   decoderFor,
+  followSession,
   leaveField,
   removeRowFrom,
   resetSession,
@@ -69,8 +70,8 @@ export interface TagPart<E> {
 
 export type FormProps<E> = {
   /**
-   * The starting values, encoded. Any field may be omitted. Changing `initial` alone has no effect: to show another
-   * record, change the `key` of `Form`.
+   * The starting values, encoded. Any field may be omitted. Changing `initial` alone has no effect, unless `make` got
+   * `followInitial`. To show another record, change the `key` of `Form`.
    */
   readonly initial?: Initial<E> | undefined
   /**
@@ -193,6 +194,7 @@ export const FormMessage = UiSchema.TaggedEnum({
   AddedStruct: { path: Schema.String },
   RemovedStruct: { path: Schema.String },
   SubmittedForm: {},
+  ChangedInitial: {},
   ClickedReset: {},
   ClickedClear: {},
   DiscardedChanges: {},
@@ -209,7 +211,9 @@ const FormModel = Schema.Struct({
   rejected: Errors,
   /** The paths, with row keys, left out without a value when the last submit stopped. */
   missing: Schema.Array(Schema.String),
-  removed: Schema.UndefinedOr(Schema.Struct({ path: Schema.String, row: Schema.Finite, left: Schema.Finite }))
+  removed: Schema.UndefinedOr(Schema.Struct({ path: Schema.String, row: Schema.Finite, left: Schema.Finite })),
+  /** With `followInitial`, when an `initial` came that the form hasn't taken yet. */
+  newer: Schema.UndefinedOr(Schema.Literals(["before the save", "while saving"]))
 })
 
 export const Report = UiSchema.TaggedEnum({
@@ -365,6 +369,7 @@ export type FormOptions<T, A, R> = Texts & {
   readonly save?: SaveWith<T, A, R> | undefined
   readonly page?: PageTexts | undefined
   readonly unfilledRows?: UnfilledRows | undefined
+  readonly followInitial?: boolean | undefined
 }
 
 export const formFor = <const Name extends string, T, E, A = T, R = never>(
@@ -465,8 +470,23 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     sent: undefined,
     rejected: [],
     missing: [],
-    removed: undefined
+    removed: undefined,
+    newer: undefined
   })
+
+  /** Takes the newest `initial` when nothing is unsaved. */
+  const settled = (
+    session: Session<ValidationIssue>,
+    newer: typeof FormModel.Type["newer"],
+    { initial }: FormProps<E>
+  ): Pick<typeof FormModel.Type, "session" | "newer"> =>
+    newer === undefined || isDirty(session.state)
+      ? { session, newer: newer && "before the save" }
+      : { session: followSession(root, session, initial), newer: undefined }
+
+  /** From the newest `initial` when one is waiting, else from where the form started or last saved. */
+  const startAgain = ({ newer, session }: typeof FormModel.Type, { initial }: FormProps<E>) =>
+    newer === undefined ? resetSession(session) : clearSession(root, session, initial)
 
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({
     askBeforeLeaving: Schema.optional(Schema.Boolean),
@@ -502,13 +522,18 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     },
     restore: false
   }).make({
+    onPropsChange: (props, previous) =>
+      options.followInitial !== true || Equal.equals(props.initial, previous.initial)
+        ? undefined
+        : FormMessage.ChangedInitial(),
     init: ($) => ({
       session: $.props.from?.session ?? startSession<ValidationIssue>(root, $.props.initial),
       saving: false,
       sent: undefined,
       rejected: $.props.from?.rejected ?? [],
       missing: [],
-      removed: undefined
+      removed: undefined,
+      newer: undefined
     }),
     update: {
       ChangedField: ($, { path, value }) => {
@@ -586,25 +611,34 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
           onSuccess: (result) => FormMessage.Saved({ result }),
           onFailure: ({ errors }) => FormMessage.Refused({ errors })
         })),
-      ClickedReset: ($) => $.evolve(restarted(resetSession($.model.session))),
+      ChangedInitial: ($) => {
+        const { saving, session } = $.model
+        if (saving) return $.evolve({ newer: "while saving" })
+        const next = settled(session, "before the save", $.props)
+        return next.newer === undefined
+          ? $.evolve({ ...next, rejected: [], missing: [], removed: undefined })
+          : $.evolve(next)
+      },
+      ClickedReset: ($) => $.evolve(restarted(startAgain($.model, $.props))),
       // While it saves, what people would discard may already be on the server.
       DiscardedChanges: ($) =>
         $.props.askBeforeLeaving === false || $.model.saving
           ? $.model
-          : $.evolve(restarted(resetSession($.model.session))),
+          : $.evolve(restarted(startAgain($.model, $.props))),
       ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session))),
       Saved: ($, { result }) => {
-        const { sent, session } = $.model
-        return $.evolve({
-          saving: false,
-          sent: undefined,
-          session: sent === undefined ? session : { ...session, state: saved(session.state, sent) }
-        }).emit(submitted({ result }))
+        const { newer, sent, session } = $.model
+        const next = sent === undefined ? session : { ...session, state: saved(session.state, sent) }
+        // One from before the save lacks what people saved.
+        const fresh = newer === "while saving" ? newer : undefined
+        return $.evolve({ saving: false, sent: undefined, ...settled(next, fresh, $.props) })
+          .emit(submitted({ result }))
       },
       Refused: ($, { errors }) => {
         const rejected = $.model.sent === undefined ? [] : errors
         const summary = rejected.length > 0 ? summaryOf($.collected) : undefined
-        return $.evolve({ saving: false, sent: undefined, rejected }).run(FocusRejected.make({ summary }))
+        const next = settled($.model.session, $.model.newer, $.props)
+        return $.evolve({ saving: false, sent: undefined, rejected, ...next }).run(FocusRejected.make({ summary }))
       }
     },
     parts: (p, model): FormParts<T, E> => {

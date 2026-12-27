@@ -1,7 +1,7 @@
 // Parts that touch the same lines of `Form`: a merge can drop one of them without a conflict.
 import { assert, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
-import { Component } from "effect/ui"
+import { Component, UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -56,6 +56,37 @@ const Page = Html.component({ name: "Page", props: pageProps, model: Schema.Null
 
 const App = Component.provide(Page, [Language])
 
+const FollowForm = OmegaForm.make("FollowForm", Schema.Struct({ name: Schema.NonEmptyString }), { followInitial: true })
+const Message = UiSchema.TaggedEnum({ Loaded: {}, AskedToClose: {}, Closed: {} })
+
+const DialogPage = Html.component({
+  name: "DialogPage",
+  model: Schema.Struct({ name: Schema.String, closing: Schema.Boolean }),
+  message: Message
+}).make({
+  init: () => ({ name: "one", closing: false }),
+  update: {
+    Loaded: ($) => $.evolve({ name: "two" }),
+    AskedToClose: ($) => $.evolve({ closing: true }),
+    Closed: ($) => $.evolve({ closing: false })
+  },
+  view: (h, { closing, name }) =>
+    OmegaForm.Leaving(h, {
+      props: { closing },
+      onEmit: { Closed: () => Message.Closed(), Stayed: () => Message.Closed() },
+      view: ({ asking, discard, question }) =>
+        h.div(
+          h.button.on("click", Message.Loaded()).children("Load"),
+          h.button.on("click", Message.AskedToClose()).children("Close"),
+          asking ? question(h.div).children(discard(h.button).children("Discard")) : null,
+          FollowForm.Form(h, {
+            props: { initial: { name } },
+            view: ({ root }) => root(h.form).children(FollowForm.Input(h, "name"))
+          })
+        )
+    })
+})
+
 layer(TestHost.layer(), { buildPerTest: true })("a form inside Leaving", (it) => {
   it.effect("still takes the language of the app, for the messages of its schema too", () =>
     Effect.gen(function*() {
@@ -64,6 +95,19 @@ layer(TestHost.layer(), { buildPerTest: true })("a form inside Leaving", (it) =>
       yield* play.click(HtmlLocator.role("button", { name: "Salva" }))
       yield* play.expect(Locator.attr("data-omega-form", "summary"))
         .toHaveText(/Il modulo contiene errori.*Nome.*Almeno due lettere/)
+    }))
+
+  it.effect("starts from the newest initial once people discard", () =>
+    Effect.gen(function*() {
+      const play = yield* HtmlPlay.make(DialogPage, {})
+      const name = HtmlLocator.role("textbox", { name: "Name" })
+      const press = (label: string) => play.click(HtmlLocator.role("button", { name: label }))
+      yield* play.type(name, "mine")
+      yield* press("Load")
+      yield* press("Close")
+      yield* play.expect(name).toHaveValue("mine")
+      yield* press("Discard")
+      yield* play.expect(name).toHaveValue("two")
     }))
 })
 

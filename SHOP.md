@@ -15,6 +15,7 @@ One build with all our parts, on top of 0.1.2. It is only for our own build: not
 | `feat/unfilled-rows` | `unfilledRows: "leaveOut"` |
 | `fix/pure-annotations` | marks for the bundler, only inserted |
 | `feat/bare` | a base with only the text inputs, without `AutoGen` |
+| `feat/follow-initial` | `followInitial`: a form with nothing unsaved takes a new `initial` |
 
 Only here:
 
@@ -42,6 +43,10 @@ The same repair is due on a branch once the other one is merged in the original.
 - **`feat/unfilled-rows` with `page-texts`**, `src/ui/form.ts` and `src/init.ts`: `unfilledRows` is one more of the `FormOptions`.
 - **`feat/bare` with `form/draw-posted` and `feat/unfilled-rows`**, `src/init.ts`: `schema` and `unfilledRows` are among
   the parts every form has.
+
+- **`feat/follow-initial` with `Leaving`**, `src/ui/form.ts`: `ClickedReset` and `DiscardedChanges` both use `startAgain`,
+  so people who discard get the newest `initial`. With `page-texts`, `feat/unfilled-rows` and `feat/bare`:
+  `followInitial` is one more of the `FormOptions`.
 
 ## Pack it
 

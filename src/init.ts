@@ -195,6 +195,12 @@ type MakeOptions = {
    * the row as people left it, and a row it returns `true` for is left out too.
    */
   readonly unfilledRows?: UnfilledRows
+  /**
+   * With `true`, a form with nothing unsaved starts again when `initial` changes, for example when somebody else has
+   * saved the same record. While something is unsaved or being saved, it keeps what people wrote, and takes the newest
+   * `initial` after a reset. The same values in a new object change nothing.
+   */
+  readonly followInitial?: boolean
 }
 
 /**
@@ -370,7 +376,8 @@ const makeWith = <Reg, Full = true>({
       page,
       i18nNamespace: options?.i18nNamespace,
       save: options?.save,
-      unfilledRows: options?.unfilledRows
+      unfilledRows: options?.unfilledRows,
+      followInitial: options?.followInitial
     })
     const all = autoGen === undefined ? components : { ...components, AutoGen: autoGen(name, made, draw, classes) }
     // SAFETY: `autoGen` is missing only in `bare`, where `Full` is `false`.
