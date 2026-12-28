@@ -113,16 +113,10 @@ it.effect("doesn't focus the summary of a form nobody sent", () =>
     assert.notInclude((yield* HtmlServer.renderToHtml(ContactPage, {})).html, "autofocus")
   }))
 
-it.effect("sends no state for a form with a secret in `initial`", () =>
+it.effect("sends the state of a form with a secret in `initial`", () =>
   Effect.gen(function*() {
     const page = yield* HtmlServer.renderToHtml(ContactPage, { initial: { password: Redacted.make("hunter2") } })
-    assert.notInclude(HtmlServer.serializeState(page.state), "hunter2")
-    assert.notProperty(page.state, "/ContactPage/ContactForm[]")
-  }))
-
-it.effect("sends the state of a form whose secrets are empty", () =>
-  Effect.gen(function*() {
-    const page = yield* HtmlServer.renderToHtml(ContactPage, { initial: { name: "Ada" } })
+    assert.deepStrictEqual(page.state["~deferred"] ?? [], [])
     assert.property(page.state, "/ContactPage/ContactForm[]")
   }))
 

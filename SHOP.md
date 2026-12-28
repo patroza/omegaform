@@ -11,7 +11,6 @@ from here. Each part has a branch of its own, as a draft for the original.
 | `feat/bare` | `OmegaForm.bare`, with `refactor/inputs-apart` |
 | `feat/base-types` | the types `AnyRenderer`, `Builtins` and `Merge` have a name outside |
 | `fix/leaving-state` | the server sends the state of what is under `Leaving` |
-| `feat/no-secret-state` | the server sends no state of a form with a secret in it |
 
 Only here: `TextInputs` is exported too, and `test/ui/joined.test.ts`.
 

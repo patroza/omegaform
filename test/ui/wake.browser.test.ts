@@ -98,13 +98,12 @@ it("goes on from a posted form", async () => {
   await expect.element(field("Notes (optional)")).toHaveValue("")
 })
 
-it("keeps what people typed in a form with a secret in `initial`, without its state in the page", async () => {
+it("keeps what people typed in a form with a secret in `initial`", async () => {
   const { wake } = await served({ initial: { password: Redacted.make("hunter2hunter2") } })
   await userEvent.fill(field("Name"), "Ada")
   await wake()
   await expect.element(field("Name")).toHaveValue("Ada")
-  // The browser starts from the `initial` its own code gives, here none.
-  await expect.element(page.getByLabelText("Password")).toHaveValue("")
+  await expect.element(page.getByLabelText("Password")).toHaveValue("hunter2hunter2")
 })
 
 const Locale = Schema.Literals(["en", "it"])
