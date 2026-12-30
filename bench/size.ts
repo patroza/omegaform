@@ -1,4 +1,5 @@
 // What a form adds to a page, gzip. `pnpm bench:size` prints it, and `test/bench/size.test.ts` holds it to its limits.
+// The limits hold for a Node from nodejs.org, as in CI. One built with another zlib gives sizes a few bytes apart.
 // Every entry is bundled alone, once onto a page that already uses the common parts of Effect and once onto an empty one.
 import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"

@@ -74,7 +74,7 @@ const RequestPage = Html.component({ name: "RequestPage", model: Schema.Null, me
           text("city"),
           text("extra.code"),
           frame(h, form, contact.field, { label: "Contact" }, (described) =>
-            contact.field.control(h.select.attrs(described)).children(
+            contact.field.control(h.select.attr("aria-describedby", described)).children(
               h.option.attr("value", "").children("Choose"),
               contact.options.map(({ key, label }) => h.option.key(key).attr("value", key).children(label))
             )),

@@ -571,8 +571,14 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
 
   const fromPosted: FullPlugin = (self) => ({
     ...self,
-    begin: (props) => posted.put({ more: self.begin(props) }, props.from && {}).more,
-    again: (before) => posted.put({ more: self.again(before) }, posted.of({ more: before })).more
+    begin: (props) => {
+      const more = self.begin(props)
+      return props.from ? posted.put({ more }, {}).more : more
+    },
+    again: (before) => {
+      const more = self.again(before)
+      return posted.of({ more: before }) ? posted.put({ more }, {}).more : more
+    }
   })
 
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({

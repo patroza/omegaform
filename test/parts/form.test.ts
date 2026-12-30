@@ -66,10 +66,10 @@ const OrderPage = Html.component({
         const people = rows(form, "people")
         return root(form)(h.form).children(
           frame(h, form, name, { label: "Name", description: "As on the parcel" }, (described) =>
-            checked(form, "name", name.control)(h.input.attrs(described))),
-          frame(h, form, note, { label: "Note" }, (described) => note.control(h.textarea.attrs(described))),
+            checked(form, "name", name.control)(h.input.attr("aria-describedby", described))),
+          frame(h, form, note, { label: "Note" }, (described) => note.control(h.textarea.attr("aria-describedby", described))),
           frame(h, { messages: german }, count, { label: "Count" }, (described) =>
-            number(form, count)(h.input.attrs(described))),
+            number(form, count)(h.input.attr("aria-describedby", described))),
           people.rows.map((row) =>
             h.div.key(row.key).children(
               field(form, `people.${row.index}.name`).control(h.input.attr("aria-label", `Person ${row.index + 1}`)),
@@ -196,7 +196,7 @@ layer(Layer.merge(TestHost.layer(), SaveOrder.layer))((it) => {
               const name = field(form, "name")
               return root(form)(h.form).children(
                 frame(h, form, name, { label: "Name" }, (described) =>
-                  name.control(h.input.attrs({ ...described, "aria-invalid": "true" }))),
+                  name.control(h.input.attr("aria-describedby", described).attr("aria-invalid", "true"))),
                 errors(h, form, { title: "Please check", labels: { name: "Name" }, words: english }),
                 h.button.children("Send")
               )

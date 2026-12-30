@@ -51,15 +51,9 @@ export const withoutRejections = <M extends Pick<Model, "more">>(model: M): M =>
 
 const SubmitButton = Html.ref("OmegaForm.submit", "button")
 
-interface Focused {
-  readonly form: HTMLFormElement
-  readonly button: HTMLButtonElement
-  readonly active: Element | null
-}
-
 /** Moves the focus when the page lost it, or when `isDue`. */
 const moveFocus = (
-  isDue: (focused: Focused) => boolean,
+  isDue: (form: HTMLFormElement, active: Element | null, button: HTMLButtonElement) => boolean,
   move: (button: HTMLButtonElement) => Effect.Effect<unknown, never, Renderer.Refs>
 ) =>
   Effect.gen(function*() {
@@ -70,7 +64,7 @@ const moveFocus = (
       const { activeElement, body } = button.ownerDocument
       // SAFETY: the button is on the page, so its root is the document or a shadow root.
       const { activeElement: active } = button.getRootNode() as Document | ShadowRoot
-      if (activeElement === null || activeElement === body || isDue({ form, button, active })) yield* move(button)
+      if (activeElement === null || activeElement === body || isDue(form, active, button)) yield* move(button)
     }
     return Component.noop
   })
@@ -79,13 +73,13 @@ const moveFocus = (
 // method.
 export const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
   moveFocus(
-    ({ active, form }) => active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active),
+    (form, active) => active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active),
     (button) => Effect.sync(() => button.focus())
   ))
 
 /** Moves the focus after a refusal, unless people moved on while it saved. */
 export const afterSave = (focus: Effect.Effect<unknown, never, Renderer.Refs>) =>
-  moveFocus(({ active, button }) => active === button, () => focus)
+  moveFocus((_, active, button) => active === button, () => focus)
 
 interface Answer {
   readonly result: unknown
