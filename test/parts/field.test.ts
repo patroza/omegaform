@@ -94,7 +94,7 @@ it.effect("offers the choices of a field and marks the chosen one", () =>
       })
     )
     assert.match(html, /<option[^>]*value="order"[^>]*>My order/)
-    assert.doesNotMatch(html, /<option[^>]*value="order"[^>]* selected/)
+    assert.notMatch(html, /<option[^>]*value="order"[^>]* selected/)
     assert.match(html, /<option[^>]* selected[^>]*>Else/)
   }))
 
