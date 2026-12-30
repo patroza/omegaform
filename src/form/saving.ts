@@ -51,45 +51,35 @@ export const withoutRejections = <M extends Pick<Model, "more">>(model: M): M =>
 
 const SubmitButton = Html.ref("OmegaForm.submit", "button")
 
-interface Focused {
-  readonly button: HTMLButtonElement
-  readonly active: Element | null
-  readonly lost: boolean
-  readonly stranded: boolean
-}
-
-const focusOf = (form: HTMLFormElement, button: HTMLButtonElement): Focused => {
-  // SAFETY: the button is on the page, so its root is the document or a shadow root.
-  const root = button.getRootNode() as Document | ShadowRoot
-  const { activeElement, body } = button.ownerDocument
-  const active = root.activeElement
-  return {
-    button,
-    active,
-    lost: activeElement === null || activeElement === body,
-    // On the form itself, a control called `contains` would shadow the method.
-    stranded: active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active)
-  }
-}
-
-const withFocus = (act: (focus: Focused) => Effect.Effect<unknown, never, Renderer.Refs>) =>
+/** Moves the focus when the page lost it, or when `isDue`. */
+const moveFocus = (
+  isDue: (form: HTMLFormElement, active: Element | null, button: HTMLButtonElement) => boolean,
+  move: (button: HTMLButtonElement) => Effect.Effect<unknown, never, Renderer.Refs>
+) =>
   Effect.gen(function*() {
     const refs = yield* Renderer.Refs
-    const form = yield* refs.lookup(Root)
-    const button = yield* refs.lookup(SubmitButton)
-    if (Option.isSome(form) && Option.isSome(button) && "ownerDocument" in button.value) {
-      yield* act(focusOf(form.value, button.value))
+    const form = Option.getOrUndefined(yield* refs.lookup(Root))
+    const button = Option.getOrUndefined(yield* refs.lookup(SubmitButton))
+    if (form !== undefined && button !== undefined && "ownerDocument" in button) {
+      const { activeElement, body } = button.ownerDocument
+      // SAFETY: the button is on the page, so its root is the document or a shadow root.
+      const { activeElement: active } = button.getRootNode() as Document | ShadowRoot
+      if (activeElement === null || activeElement === body || isDue(form, active, button)) yield* move(button)
     }
     return Component.noop
   })
 
-// The browser drops the focus of a field it disables.
+// The browser drops the focus of a field it disables. On the form itself, a control called `contains` would shadow the
+// method.
 export const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
-  withFocus(({ button, lost, stranded }) => lost || stranded ? Effect.sync(() => button.focus()) : Effect.void))
+  moveFocus(
+    (form, active) => active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active),
+    (button) => Effect.sync(() => button.focus())
+  ))
 
 /** Moves the focus after a refusal, unless people moved on while it saved. */
 export const afterSave = (focus: Effect.Effect<unknown, never, Renderer.Refs>) =>
-  withFocus(({ active, button, lost }) => lost || active === button ? focus : Effect.void)
+  moveFocus((_, active, button) => active === button, () => focus)
 
 interface Answer {
   readonly result: unknown
@@ -114,16 +104,18 @@ export interface SavingOptions<S extends Session, P, Rp, R> {
   readonly settled?: Step<S, P, Rp, undefined> | undefined
 }
 
+const unchanged = <M>(model: M) => ({ model })
+
 /** `save`: the form is busy until it answers, and what the server refuses shows on its fields. */
 export const savingWith = <S extends Session, P, Rp, R>(
-  { after, focusRefused, refused, save, saved, settled }: SavingOptions<S, P, Rp, R>
+  { after = unchanged, focusRefused, refused = unchanged, save, saved, settled }: SavingOptions<S, P, Rp, R>
 ): Plugin<S, P, Rp, R> => {
   const answered: Step<S, P, Rp, Answer> = (model, { result, value }, around) => {
     const sent = saving.of(model)?.sent
     const session = sent === undefined ? model.session : saved(model.session, sent)
     const next = saving.put({ ...model, session }, {})
     return {
-      model: after === undefined ? next : after(next, { result, value, isCurrent: sent !== undefined }, around).model,
+      model: after(next, { result, value, isCurrent: sent !== undefined }, around).model,
       submitted: { value: result }
     }
   }
@@ -133,7 +125,7 @@ export const savingWith = <S extends Session, P, Rp, R>(
     const next = saving.put(model, isCurrent ? { refused: true, rejected } : {})
     const focus = focusRefused(rejected.length > 0, around.collected)
     return {
-      model: refused === undefined ? next : refused(next, rejected, around).model,
+      model: refused(next, rejected, around).model,
       run: [settled === undefined ? focus : focus.pipe(Command.map(() => asks(settled)))]
     }
   }
@@ -148,35 +140,37 @@ export const savingWith = <S extends Session, P, Rp, R>(
       })
     ]
   })
-  return {
-    name: saving.name,
+  return (self) => ({
+    ...self,
     // A save goes on when the form starts again.
-    begin: (_, before) => before !== undefined && isSaving({ more: before }) ? { busy: true } : undefined,
-    submit: (next) => (model, around) => {
+    again: (before) => {
+      const more = self.again(before)
+      return isSaving({ more: before }) ? saving.put({ more }, { busy: true }).more : more
+    },
+    submit: (model, around) => {
       if (isSaving(model)) return { model }
-      const { submitted, ...rest } = next(model, around)
+      const { submitted, ...rest } = self.submit(model, around)
       if (submitted === undefined) return rest
       return {
         model: saving.put(rest.model, { busy: true, sent: rest.model.session.state }),
         run: [...rest.run ?? [], FocusSubmit.make().pipe(Command.map(() => asks(send, submitted)))]
       }
     }
-  }
+  })
 }
 
 /** The errors a form starts with, when the browser posted it and the server refused it. */
-export const refusedBefore = <S extends Session, P, Rp, R = never>(
-  rejected: (props: P) => ReadonlyArray<Rejection>,
-  plugin?: Plugin<S, P, Rp, R>
-): Plugin<S, P, Rp, R> => ({
-  ...plugin,
-  name: saving.name,
-  begin: (props, before) => {
-    if (before !== undefined) return plugin?.begin?.(props, before)
-    const found = rejected(props)
-    return found.length === 0 ? undefined : { rejected: found }
-  }
-})
+export const refusedBefore = <S extends Session, P, Rp>(
+  rejectedBy: (props: P) => ReadonlyArray<Rejection>
+): Plugin<S, P, Rp> =>
+  (self) => ({
+    ...self,
+    begin: (props) => {
+      const more = self.begin(props)
+      const rejected = rejectedBy(props)
+      return rejected.length === 0 ? more : saving.put({ more }, { rejected }).more
+    }
+  })
 
 /** The submit button. It keeps the focus while saving, so it is never `disabled`. */
 export const submitPart = (

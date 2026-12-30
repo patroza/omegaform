@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { View } from "effect/ui"
-import { contains } from "../core/path.ts"
-import { asks } from "../form/form.ts"
+import { contains } from "../../core/path.ts"
+import { asks } from "../../form/form.ts"
 import type { Any, Step, Tools } from "./core.ts"
 
 const leftWith = ({ check }: Tools): Step<string> => (state, path) => {

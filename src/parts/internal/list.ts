@@ -14,7 +14,11 @@ export interface ErrorList {
  * Everything that is wrong, with a link to each field. Render it always, right before the buttons: screen readers
  * announce only what appears in an element already there.
  */
-export const errors = <M>(h: Html.H<M>, form: Any, { labels, title, words }: ErrorList): View.Content<M> => {
+export const errors = <M>(
+  h: Pick<Html.H<M>, "a" | "div" | "li" | "p" | "ul">,
+  form: Any,
+  { labels, title, words }: ErrorList
+): View.Content<M> => {
   const container = h.div.key("errors").attrs({ role: "alert", tabindex: "-1", "data-omega-form": "summary" })
   if (form.issues.length === 0) return container
   return container.children(

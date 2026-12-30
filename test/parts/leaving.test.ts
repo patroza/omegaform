@@ -4,13 +4,14 @@ import { UiSchema, type View } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { make, root } from "../../src/parts/core.ts"
-import { field } from "../../src/parts/field.ts"
-import { Leaving, leaving } from "../../src/parts/leaving.ts"
+import { root } from "../../src/parts/internal/core.ts"
+import { field } from "../../src/parts/internal/field.ts"
+import { Leaving, leaving } from "../../src/parts/internal/leaving.ts"
+import { build } from "./build.ts"
 
 const Profile = Schema.Struct({ name: Schema.String })
-const Bare = make("Bare", Profile)
-const Asks = make("Asks", Profile, leaving)
+const Bare = build("Bare", Profile)
+const Asks = build("Asks", Profile, { reads: leaving })
 
 const Message = UiSchema.TaggedEnum({ AskedToClose: {}, Closed: {}, Stayed: {} })
 
@@ -38,7 +39,7 @@ const dialogWith = (form: (h: Html.H<typeof Message.Type>) => View.Content<typeo
 
 it.effect("stops a form without the plug-in under a leave warning, and names the plug-in", () =>
   Effect.gen(function*() {
-    const Page = dialogWith((h) => Bare.Form(h, { view: ({ form }) => root(form)(h.form).children(h.input) }))
+    const Page = dialogWith((h) => Bare(h, { view: (form) => root(form)(h.form).children(h.input) }))
     const exit = yield* Effect.exit(HtmlServer.renderToHtml(Page, {}))
     const said = Exit.match(exit, {
       onSuccess: ({ failures }) => failures.map(({ cause }) => Cause.pretty(cause)).join(),
@@ -52,7 +53,7 @@ it.effect("draws a form without the plug-in where nothing asks for it", () =>
     const Page = Html.component({ name: "Page", model: Schema.Null, message: Schema.Never }).make({
       init: () => null,
       update: ($) => $.model,
-      view: (h) => Bare.Form(h, { view: ({ form }) => root(form)(h.form).children(h.input) })
+      view: (h) => Bare(h, { view: (form) => root(form)(h.form).children(h.input) })
     })
     const { failures } = yield* HtmlServer.renderToHtml(Page, {})
     assert.deepStrictEqual(failures, [])
@@ -61,8 +62,8 @@ it.effect("draws a form without the plug-in where nothing asks for it", () =>
 it.effect("asks before a dialog with unsaved changes closes", () =>
   Effect.gen(function*() {
     const Page = dialogWith((h) =>
-      Asks.Form(h, {
-        view: ({ form }) => root(form)(h.form).children(field(form, "name").control(h.input.attr("aria-label", "Name")))
+      Asks(h, {
+        view: (form) => root(form)(h.form).children(field(form, "name").control(h.input.attr("aria-label", "Name")))
       })
     )
     const play = yield* HtmlPlay.make(Page, {})

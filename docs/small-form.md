@@ -2,63 +2,83 @@
 
 `OmegaForm.make` gives you a complete form, and every page that uses it downloads all of it. A page that people open first, such as a sign-up or a contact page, may need only a part. For these pages there is a small form. It uses the same schema, the same typed paths and the same draft, and you add only the features the page uses.
 
-A page with one text field downloads about 3.5 kB (gzip) for the small form, and about 8 kB with every feature. The complete form adds about 50 kB. Use the small form where the size counts and you draw the fields yourself. For everything else use `OmegaForm`: it draws the fields with their labels and errors, and announces the state for you.
+A page with one text field downloads about 3 kB (gzip) for the small form. With three fields, their errors in English and saving it is about 4.6 kB. The complete form adds about 39 kB. These numbers are for a page that already uses Effect UI components. `pnpm bench:size` measures them.
+
+Use the small form where the size counts. For everything else use `OmegaForm`: it draws a fitting control for each field of the schema and announces the state for you.
 
 ## Example
 
 ```ts
 import { Schema } from "effect"
-import { make, root } from "@omega-effect/form/core"
-import { field } from "@omega-effect/form/field"
-import { frame } from "@omega-effect/form/frame"
-import { saving, submit } from "@omega-effect/form/saving"
-import { english } from "@omega-effect/form/words"
+import * as Field from "@omega-effect/form/Field"
+import * as Form from "@omega-effect/form/Form"
+import * as Messages from "@omega-effect/form/Messages"
 
-const Signup = Schema.Struct({ name: Schema.NonEmptyString, email: Schema.NonEmptyString })
+const Contact = Schema.Struct({
+  name: Schema.NonEmptyString,
+  email: Schema.NonEmptyString,
+  message: Schema.NonEmptyString
+})
 
-const SignupForm = make("SignupForm", Signup, saving((signup) => SaveSignup.make({ signup })))
+// `SendContact` is a command of your own that fails with `Form.Rejected`.
+const ContactForm = Form.make("ContactForm", Contact).pipe(
+  Form.withMessages(Messages.english),
+  Form.withSave((contact) => SendContact.make({ contact }))
+)
 
-// Inside an Effect UI component view:
-SignupForm.Form(h, {
-  props: { initial: { name: "Ada" } },
-  view: ({ form }) => {
-    const name = field(form, "name")
-    const email = field(form, "email")
-    return root(form)(h.form).children(
-      frame(h, name, { label: "Name", words: english }, (described) => name.control(h.input.attrs(described))),
-      frame(h, email, { label: "Email", words: english }, (described) => email.control(h.input.attrs(described))),
-      submit(form)(h.button).children("Sign up")
+// Inside the view of an Effect UI component:
+ContactForm(h, {
+  view: (form) => {
+    const text = Field.textWith(form)
+    return Form.root(form)(h.form).children(
+      text("name", { label: "Name" }),
+      text("email", { label: "Email" }),
+      text("message", { label: "Message", control: h.textarea }),
+      Form.submit(form)(h.button).children("Send")
     )
   }
 })
 ```
 
-## Features
+## The form first or last
 
-Each feature has an import path of its own. A plug-in goes to `make`. The others are functions for the view, and a page that doesn't import one doesn't download it.
+As in Effect, a function that takes the form and something else works both ways. With the form first you call it in the view. With the form last you can keep the result and use it again:
 
-| Import | Give to `make` | Use in the view |
-| --- | --- | --- |
-| `core` | | `make`, and `root` for the `<form>` |
-| `field`, `checkbox`, `choice`, `number` | | One field, for markup of your own |
-| `frame` | | The label, the hint and the error of a field |
-| `list` | | `errors`, a list with a link to each wrong field |
-| `rows` | | The rows of a list |
-| `union` | | The choice of a branch, and its field |
-| `kept` | | Draws a field again only when it changes |
-| `words`, `translate` | | The texts of the errors, in English or your own |
-| `saving` | `saving(command)` | `submit`, `isSaving` |
-| `reset` | | `reset` |
-| `blur` | | `checked`, for errors when people leave a field |
-| `defaults` | `defaults` | |
-| `ids` | `ids((path) => ...)` | |
-| `leaving` | `leaving` | `Leaving`, the question before unsaved changes are lost |
-| `travel` | `travel` | |
+```ts
+Field.text(form, "email", { label: "Email" })
 
-`submit` and `isSaving` take only a form that has `saving`: without it, the code does not compile. TypeScript can't see what is around a form, so a form inside `Leaving` without its plug-in stops, and the error names the plug-in.
+// Defined once, for every form with a text at `email`.
+const email = Field.text("email", { label: "Email" })
+
+email(form)
+```
+
+`Field.textWith(form)` is for the other case: one form with many fields.
+
+TypeScript refuses a field the form doesn't have, and a text field for a number. For a field defined before its form, the error is where you give it the form.
+
+## Functions
+
+| Function | What it does |
+| --- | --- |
+| `Form.make` | Makes a form from a name and a schema |
+| `Form.withSave` | Runs a command with the checked values, and shows on its field what the server refuses |
+| `Form.withMessages` | Gives the texts of the errors |
+| `Form.withIds` | Gives the controls ids of your own |
+| `Form.withLeaving` | Asks before unsaved changes are lost, inside `Leaving` |
+| `Form.root` | The `<form>` element, which every form needs |
+| `Form.submit`, `Form.isSaving` | The submit button, and whether the form is saving. Both need `Form.withSave` |
+| `Form.errors` | A list of everything that is wrong, with a link to each field |
+| `Field.text`, `Field.textWith` | A text field with its label, description and error |
+| `Field.make` | One field, for markup of your own |
+| `Field.choices` | What people can choose, for a `<select>` |
+| `Rows.make` | The rows of a list |
+| `Messages.english`, `Messages.translate` | The texts in English, or your own |
+
+A form downloads a feature only when it names it. A function that needs a feature takes only a form that has it: without `Form.withSave`, `Form.submit(form)` does not compile. TypeScript can't see what is around a form, so a form inside `Leaving` without `Form.withLeaving` stops, and the error names what is missing.
 
 ## Forms from the server
 
-A form drawn on the server sends its state to the browser with the page. If the draft holds dates or other values that JSON can't say, add `travel`.
+A form drawn on the server sends its state to the browser with the page, as JSON.
 
 A small form does not send secrets. If the form starts with a value for a `Redacted`, it stops. The error names the field, never the value. A secret that starts empty is fine.

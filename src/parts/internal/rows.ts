@@ -1,7 +1,7 @@
 import type { View } from "effect/ui"
-import { newRow } from "../core/plain.ts"
-import { child, contains, get, remove, segments, set } from "../core/path.ts"
-import { asks, slot } from "../form/form.ts"
+import { newRow } from "../../core/plain.ts"
+import { child, contains, get, remove, segments, set } from "../../core/path.ts"
+import { asks, slot } from "../../form/form.ts"
 import type { Any, Plain, State, Step } from "./core.ts"
 
 /** The keys of the rows, by the path of their list. A key is never used twice in a list. */

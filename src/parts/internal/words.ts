@@ -1,6 +1,6 @@
 import { Predicate, type SchemaIssue } from "effect"
-import { filterMeta } from "../core/meta.ts"
-import type { Params, ValidationKey } from "../core/trans.ts"
+import { filterMeta } from "../../core/meta.ts"
+import type { Params, ValidationKey } from "../../core/trans.ts"
 import type { Issue } from "./core.ts"
 
 /** Says what is wrong. An issue has no words of its own, so nothing shows one without this. */
@@ -21,20 +21,20 @@ const ownWords = (issue: SchemaIssue.Issue): string | undefined => {
 /** What an issue says, as a key and its values: a translation starts here. */
 export const keyOf = (issue: SchemaIssue.Issue): Said => {
   if (Predicate.isTagged(issue, "Encoding")) return keyOf(issue.issue)
-  if (Predicate.isTagged(issue, "MissingKey")) return ["validation.empty", {}]
-  if (Predicate.isTagged(issue, "InvalidType")) {
-    return [Predicate.isTagged(issue.ast, "String") ? "validation.empty" : "validation.not_a_valid", {}]
-  }
-  if (!Predicate.isTagged(issue, "Filter")) return ["validation.not_a_valid", {}]
-  const { id, payload } = filterMeta(issue.filter)
-  const input = Predicate.isString(issue.input) ? issue.input.length : 0
-  const isTooShort = id === "effect/schema/isBetweenLength" && input < Number(payload["minimum"])
-  if (id === "effect/schema/isMinLength" || isTooShort) {
-    const minLength = Number(payload["minLength"] ?? payload["minimum"])
-    return minLength === 1 ? ["validation.empty", {}] : ["validation.string.minLength", { minLength }]
-  }
-  if (id === "effect/schema/isMaxLength" || id === "effect/schema/isBetweenLength") {
-    return ["validation.string.maxLength", { maxLength: Number(payload["maxLength"] ?? payload["maximum"]) }]
+  const isEmpty = Predicate.isTagged(issue, "MissingKey")
+    || (Predicate.isTagged(issue, "InvalidType") && Predicate.isTagged(issue.ast, "String"))
+  if (isEmpty) return ["validation.empty", {}]
+  if (Predicate.isTagged(issue, "Filter")) {
+    const { id, payload } = filterMeta(issue.filter)
+    const input = Predicate.isString(issue.input) ? issue.input.length : 0
+    const isRange = id === "effect/schema/isBetweenLength"
+    if (id === "effect/schema/isMinLength" || (isRange && input < Number(payload["minimum"]))) {
+      const minLength = Number(payload["minLength"] ?? payload["minimum"])
+      return minLength === 1 ? ["validation.empty", {}] : ["validation.string.minLength", { minLength }]
+    }
+    if (id === "effect/schema/isMaxLength" || isRange) {
+      return ["validation.string.maxLength", { maxLength: Number(payload["maxLength"] ?? payload["maximum"]) }]
+    }
   }
   return ["validation.not_a_valid", {}]
 }
@@ -46,10 +46,9 @@ const texts: Partial<Record<ValidationKey, (params: Params) => string>> = {
 }
 
 /** The library's English. The schema's own words win. */
-export const english: Words = ({ issue }) => {
-  if (!("_tag" in issue)) return issue.message
-  const own = ownWords(issue)
-  if (own !== undefined) return own
+export const english: Words = (one) => {
+  if ("message" in one) return one.message
+  const { issue } = one
   const [key, params] = keyOf(issue)
-  return texts[key]?.(params) ?? "Enter a valid value"
+  return ownWords(issue) ?? texts[key]?.(params) ?? "Enter a valid value"
 }

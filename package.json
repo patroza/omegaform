@@ -36,6 +36,7 @@
     ".": "./src/index.ts",
     "./oxlint": "./src/oxlint/index.ts",
     "./omega-form.css": "./src/ui/omega-form.css",
+    "./internal/*": null,
     "./*": "./src/parts/*.ts"
   },
   "publishConfig": {
@@ -53,6 +54,7 @@
         "default": "./dist/package/oxlint/index.js"
       },
       "./omega-form.css": "./dist/package/ui/omega-form.css",
+      "./internal/*": null,
       "./*": {
         "types": "./dist/package/parts/*.d.ts",
         "default": "./dist/package/parts/*.js"
@@ -68,9 +70,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "bench": "node bench/run.ts",
+    "bench:size": "node bench/size.ts",
     "bench:agent": "node bench/agent/eval.ts",
     "verify": "pnpm check && pnpm lint && pnpm lint:anti-slop && pnpm test",
-    "build": "rm -rf dist/package && tsc -p tsconfig.build.json && node scripts/mark-pure.js && cp src/ui/omega-form.css dist/package/ui/",
+    "build": "rm -rf dist/package && tsc -p tsconfig.build.json && node scripts/mark-pure.ts && cp src/ui/omega-form.css dist/package/ui/",
     "prepack": "pnpm build",
     "verify:package": "bash scripts/verify-package.sh",
     "storybook": "storybook dev -p 6006",

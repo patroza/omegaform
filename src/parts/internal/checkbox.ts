@@ -1,5 +1,5 @@
 import type { View } from "effect/ui"
-import { wired } from "../form/wired.ts"
+import { wired } from "../../form/wired.ts"
 import { type Any, write } from "./core.ts"
 import type { Field } from "./field.ts"
 

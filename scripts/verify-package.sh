@@ -29,7 +29,7 @@ node render.ts
 grep -q "omega-form" dist/assets/*.css
 # The inputs that need the popups of Effect UI load when a form draws them.
 ls dist/assets/autocomplete-control-*.js dist/assets/multiple-control-*.js > /dev/null
-# An app that imports only `Rejected` doesn't get the form: see scripts/mark-pure.js.
+# An app that imports only `Rejected` doesn't get the form: see scripts/mark-pure.ts.
 ./node_modules/.bin/vite build -c rejected.config.js
 node dist-rejected/rejected.js
 grep -q "OmegaForm.focusErrors" dist/assets/*.js

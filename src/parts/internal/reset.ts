@@ -1,6 +1,6 @@
 import type { View } from "effect/ui"
 import { type Any, type State, type Step } from "./core.ts"
-import { asks } from "../form/form.ts"
+import { asks } from "../../form/form.ts"
 
 const restarted = ({ session: { state } }: State) => ({
   shown: [],
