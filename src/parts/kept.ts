@@ -35,8 +35,10 @@ export const kept = <T, E, Has extends string, M, R>(
   const value: Drawn["value"] = get(draft, path) as never
   const issues = form.issues.filter((one) => contains(path, one.path))
   const isSame = before?.value === value && Equal.equals(before.issues, issues) && Equal.equals(before.also, also)
-  // SAFETY: the same call of `kept` in the same form drew it, so it has the same messages.
-  if (before !== undefined && isSame) return before.node as never
+  if (before !== undefined && isSame) {
+    // SAFETY: the same call of `kept` in the same form drew it, so it has the same messages.
+    return before.node as never
+  }
   const node = View.toNode(draw())
   // SAFETY: see above: only this call takes it out again.
   nodes.set(path, { value, issues, also, node: node as never })
