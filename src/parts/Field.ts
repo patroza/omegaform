@@ -43,12 +43,9 @@ export const text = <M, T, E, Has extends string>(
   path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
   { control = h.input, ...around }: Options
 ): UiView.Content<M> => {
+  // SAFETY: the type of `path` lets only fields through that hold text.
   const found: Field<string> = field(form, path as never) as never
-  return frame(
-    h,
-    form,
-    found,
-    around,
-    (describedBy) => found.control(control.attr("aria-describedby", describedBy) as typeof control) as never
-  )
+  return frame(h, form, found, around, (describedBy) =>
+    // SAFETY: an attribute doesn't change which element it is, and a text box sends the page no message of its own.
+    found.control(control.attr("aria-describedby", describedBy) as typeof control) as never)
 }

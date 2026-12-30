@@ -47,7 +47,7 @@ import { OmegaForm } from "#src/index.ts"
 const Example = OmegaForm.make("Example", schema, { save: () => null })
 export const run = page((h) => Example.Form(h, { view: ({ root, submit }) => root(h.form).children(${fields}, submit(h.button)) }))`
 
-export const entries: Readonly<Record<string, Entry>> = {
+export const entries = {
   "one text field": { uses: [], limit: [3042, 13444], code: small("", field) },
   "+ save": {
     uses: ["save"],
@@ -70,7 +70,7 @@ export const entries: Readonly<Record<string, Entry>> = {
     )
   },
   "the full form": { uses: ["full"], limit: [39010, 49874], code: full(`Example.Input(h, "name")`) }
-}
+} satisfies Readonly<Record<string, Entry>>
 
 const page = `
 import { Schema } from "effect"
