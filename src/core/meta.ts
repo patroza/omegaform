@@ -246,7 +246,7 @@ export const filterMeta = (filter: AST.Filter<never>) => {
   return { id: known?.id, payload }
 }
 
-type Bound = "minLength" | "maxLength" | "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum"
+type Bound = "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum"
 type Limits = Partial<Readonly<Record<Bound, unknown>>> & { readonly integer?: boolean }
 
 const filterLimits = (filter: AST.Filter<never>): Limits => {
@@ -254,12 +254,6 @@ const filterLimits = (filter: AST.Filter<never>): Limits => {
   switch (id) {
     case "effect/schema/isInt":
       return { integer: true }
-    case "effect/schema/isMinLength":
-      return { minLength: payload["minLength"] }
-    case "effect/schema/isMaxLength":
-      return { maxLength: payload["maxLength"] }
-    case "effect/schema/isBetweenLength":
-      return { minLength: payload["minimum"], maxLength: payload["maximum"] }
     case "effect/schema/isGreaterThanOrEqualTo":
       return { minimum: payload["minimum"] }
     case "effect/schema/isLessThanOrEqualTo":
@@ -292,7 +286,6 @@ const limitsOf = (ast: AST.AST) => {
   const lowest = (name: Bound) => strongest(name, Math.min)
   return {
     integer: found.some((limits) => limits.integer),
-    length: defined({ minLength: highest("minLength"), maxLength: lowest("maxLength") }),
     range: defined({
       minimum: highest("minimum"),
       maximum: lowest("maximum"),
@@ -309,7 +302,23 @@ export const rangeOf = (ast: AST.AST) => {
 }
 
 /** The limits on the length of a text. */
-export const lengthsOf = (ast: AST.AST) => limitsOf(ast).length
+export const lengthsOf = (ast: AST.AST): { readonly minLength?: number; readonly maxLength?: number } => {
+  const least: Array<number> = []
+  const most: Array<number> = []
+  const visit = (check: AST.Check<never>): void => {
+    if (Predicate.isTagged(check, "FilterGroup")) return check.checks.forEach(visit)
+    const { id, payload } = filterMeta(check)
+    const isBetween = id === "effect/schema/isBetweenLength"
+    if (isBetween || id === "effect/schema/isMinLength") least.push(Number(payload[isBetween ? "minimum" : "minLength"]))
+    if (isBetween || id === "effect/schema/isMaxLength") most.push(Number(payload[isBetween ? "maximum" : "maxLength"]))
+  }
+  ast.checks?.forEach(visit)
+  // Every check applies, so the strongest one is the limit.
+  return defined({
+    minLength: least.length === 0 ? undefined : Math.max(...least),
+    maxLength: most.length === 0 ? undefined : Math.min(...most)
+  })
+}
 
 export const refusesEmpty = (codec: AST.AST, empty: "" | ReadonlyArray<never>): boolean | undefined => {
   try {
@@ -333,7 +342,7 @@ const describeLeaf = (source: Source, base: Base): FieldMeta => {
   }
   if (AST.isBoolean(ast)) return { ...leaf, type: "boolean" }
   if (AST.isString(ast)) {
-    const { length } = limitsOf(ast)
+    const length = lengthsOf(ast)
     return {
       ...leaf,
       type: "string",
