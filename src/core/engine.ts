@@ -10,8 +10,8 @@ import { formatIssue, issuesFor } from "./validate.ts"
 
 /** How a small form reads its schema and edits its draft. */
 export interface Engine {
-  /** Throws for a schema it can't read. `name` is the form's, for the message. */
-  readonly describe: (schema: Schema.Top, name: string) => Node
+  /** The small one throws for a schema it can't read. `name` is the form's, for the message. */
+  readonly describe: (schema: Schema.Top, name: string, inputs?: Readonly<Record<string, unknown>>) => Node
   readonly init: (root: Node, initial?: unknown) => FormState
   readonly change: (root: Node, state: FormState, path: string, value: unknown) => FormState
   readonly reset: (state: FormState) => FormState

@@ -34,3 +34,10 @@ ls dist/assets/autocomplete-control-*.js dist/assets/multiple-control-*.js > /de
 node dist-rejected/rejected.js
 grep -q "OmegaForm.focusErrors" dist/assets/*.js
 if grep -q "OmegaForm.focusErrors" dist-rejected/rejected.js; then echo "Rejected brings the form in the bundle"; exit 1; fi
+# A small form gets only the parts it names. Each text is in the page with every part, so none of them is out of date.
+./node_modules/.bin/vite build -c small.config.js
+grep -q "OmegaForm.focusSubmit" dist-small/small.js
+for text in OmegaForm.focusErrors OmegaForm.focusRow OmegaFormNumber "Saving…" "Choose at least" "Enter a date after" "No option matches"; do
+  grep -q "$text" dist/assets/*.js || { echo "\"$text\" is in no form: look for another one"; exit 1; }
+  if grep -q "$text" dist-small/small.js; then echo "The small form brings a part it doesn't name: \"$text\""; exit 1; fi
+done

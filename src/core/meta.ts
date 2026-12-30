@@ -237,7 +237,7 @@ const membersOf = (union: AST.Union, around: Source): ReadonlyArray<Source> =>
   })
 
 // SAFETY: the entries are the ones of `fields` without those that are `undefined`, which is the type returned.
-const defined = <A extends object>(fields: A): { [K in keyof A]?: Exclude<A[K], undefined> } =>
+export const defined = <A extends object>(fields: A): { [K in keyof A]?: Exclude<A[K], undefined> } =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as never
 
 export const filterMeta = (filter: AST.Filter<never>) => {

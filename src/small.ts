@@ -28,8 +28,8 @@ const componentsFor = <const Name extends string, T, E, A, R, Reg, P extends Sma
   const { classes, parts, wrapper } = setup
   const made = smallFormFor(name, schema, options, setup)
   // SAFETY: fields, `Errors` and `Status` only read what the form shares, the same with any parts and in both forms.
-  const read = made as unknown as MadeSmall<Name, T, E, A, R>
-  const full = made as unknown as Made<Name, T, E, A, R>
+  const read: MadeSmall<Name, T, E, A, R> = made as never
+  const full: Made<Name, T, E, A, R> = made as never
   return {
     /** The schema given to `make`. */
     schema,
@@ -40,8 +40,8 @@ const componentsFor = <const Name extends string, T, E, A, R, Reg, P extends Sma
       SmallMessage.ChangedField({ path, value }),
     /** One field, with its label, hint, tip and error. A type or a `kind` whose input isn't named doesn't compile. */
     Input: smallInputFor(name, read, registry, wrapper, classes),
-    Errors: parts.errors?.errors(name, full, classes),
-    Status: parts.status?.status(name, full, classes)
+    ...(parts.errors && { Errors: parts.errors.errors(name, full, classes) }),
+    ...(parts.status && { Status: parts.status.status(name, full, classes) })
   }
 }
 
@@ -103,6 +103,8 @@ export interface SmallBase<Reg, P extends SmallParts> {
  * contact form. A form is written and used as one of `OmegaForm.init`: when it outgrows its parts, only this call
  * changes.
  *
+ * Write `OmegaForm.part.text` in full: after `const { part } = OmegaForm` a bundler keeps every part.
+ *
  * @example
  * ```ts
  * const form = OmegaForm.small({
@@ -121,12 +123,12 @@ export const small = <const I extends Readonly<Record<string, AnyRenderer>>, con
   ...parts
 }: P & SmallOptions<I>): SmallBase<I, P> => {
   // SAFETY: what is left of the options once the others are taken are the parts.
-  const setup: SmallSetup<P> = { inputs, parts: parts as unknown as P, wrapper, classes, trans }
+  const setup: SmallSetup<P> = { inputs, parts: parts as never, wrapper, classes, trans }
   const make = <const Name extends string, T, E, A, R>(
     name: Name,
     schema: Schema.Codec<T, E>,
     options: SmallFormOptions<T, A, R> = {}
   ) => componentsFor(name, schema, inputs, setup, options)
   // SAFETY: `Errors` and `Status` are there when `P` has their parts.
-  return { make: make as unknown as SmallMake<I, P> }
+  return { make: make as never }
 }

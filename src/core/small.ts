@@ -1,8 +1,9 @@
-import { Equal, Predicate, Result, Schema, SchemaAST as AST, type SchemaIssue } from "effect"
+import { Equal, Match, Predicate, Result, Schema, SchemaAST as AST, type SchemaIssue } from "effect"
 import { declaredDefault } from "./draft.ts"
 import type { Engine } from "./engine.ts"
 import {
   annotation,
+  defined,
   type FieldMeta,
   isDeclared,
   lengthsOf,
@@ -75,70 +76,68 @@ const endsOf = (declared: AST.AST): ReadonlyArray<End> => {
   return go(declared, { codec: declared, title: undefined, format: undefined, date: false, secret: false })
 }
 
-/** The part that reads what the small form can't, for the error of `make`. */
-const partFor = ({ ast, date }: End, isChoice: boolean): string => {
-  if (isChoice) return "`choice`, as in `radio: OmegaForm.part.radio`"
-  if (date) return "`date: OmegaForm.part.date`"
-  if (AST.isNumber(ast)) return "`number: OmegaForm.part.number`"
-  return AST.isArrays(ast) ? "`rows: OmegaForm.part.rows`" : "`shapes: OmegaForm.part.shapes`"
+const parts = {
+  choice: "`radio: OmegaForm.part.radio`",
+  date: "`date: OmegaForm.part.date`",
+  email: "`email: OmegaForm.part.email`",
+  list: "`rows: OmegaForm.part.rows` or `checkboxes: OmegaForm.part.checkboxes`",
+  number: "`number: OmegaForm.part.number`",
+  other: "`shapes: OmegaForm.part.shapes`"
 }
 
-export const describeWith = (known: ReadonlyArray<Knows>) => (schema: Schema.Top, name: string): Node => {
+const isNullish = ({ ast }: End) => AST.isNull(ast) || AST.isUndefined(ast)
+
+const describeWith = (known: ReadonlyArray<Knows>): Engine["describe"] => (schema, name, inputs) => {
+  const refuse = (path: string, part: keyof typeof parts): never => {
+    const where = path === "" ? "the schema" : `"${path}"`
+    throw new Error(`OmegaForm ${name}: ${where} needs a part this form doesn't name: ${parts[part]}`)
+  }
+  const read = (one: End, base: Omit<Leaf, "secret">, path: string, literals?: ReadonlyArray<AST.LiteralValue>): Node => {
+    const { ast, codec, date, format, secret } = one
+    if (literals === undefined && AST.isObjects(ast) && ast.indexSignatures.length === 0 && !secret) {
+      const fields = ast.propertySignatures.map(({ name, type }) => {
+        const key = String(name)
+        return [key, describe(type, child(path, key))] as const
+      })
+      return { ...base, type: "struct", objects: ast, fields: Object.fromEntries(fields) }
+    }
+    const leaf: Leaf = { ...base, secret: secret ? { wrapped: false, label: undefined } : undefined }
+    if (date) return refuse(path, "date")
+    if (AST.isString(ast)) {
+      // Nothing in the type of the field says it, so only `make` can.
+      if (format === "email" && inputs !== undefined && !Object.hasOwn(inputs, "email")) return refuse(path, "email")
+      const length = lengthsOf(ast)
+      const required = base.required && (refusesEmpty(codec, "") ?? (length.minLength ?? 0) > 0)
+      return { ...leaf, type: "string", required, ...length, ...defined({ format }) }
+    }
+    if (AST.isBoolean(ast)) return { ...leaf, type: "boolean" }
+    // A message about a number shows what people typed, which a secret must not.
+    for (const { read } of secret ? [] : known) {
+      const found = read(ast, leaf, literals)
+      if (found !== undefined) return found
+    }
+    if (literals !== undefined) return refuse(path, "choice")
+    return refuse(path, secret ? "other" : AST.isNumber(ast) ? "number" : AST.isArrays(ast) ? "list" : "other")
+  }
   const describe = (declared: AST.AST, path: string): Node => {
     const ends = endsOf(declared)
-    const members = ends.filter(({ ast }) => !AST.isNull(ast) && !AST.isUndefined(ast))
+    const members = ends.filter((end) => !isNullish(end))
     const [first] = members
-    const optionalKey = AST.isOptional(encodedEnd(declared))
+    if (first === undefined) return refuse(path, "other")
     const nullable = ends.some(({ ast }) => AST.isUndefined(ast))
       ? "undefined"
       : members.length < ends.length ? "null" : false
+    const optionalKey = AST.isOptional(encodedEnd(declared))
     const base = {
       ast: declared,
       optionalKey,
       nullable,
       required: !optionalKey && nullable === false,
-      title: members.every(({ title }) => title === first?.title) ? first?.title : undefined
+      title: members.every(({ title }) => title === first.title) ? first.title : undefined
     } as const
     const literals = members.flatMap(({ ast }) => AST.isLiteral(ast) ? [ast.literal] : [])
-    const isChoice = first !== undefined && literals.length === members.length
-    if (first !== undefined && (isChoice || members.length === 1)) {
-      const { ast, codec, date, format, secret } = first
-      if (AST.isObjects(ast) && ast.indexSignatures.length === 0 && !secret) {
-        return {
-          ...base,
-          type: "struct",
-          objects: ast,
-          fields: Object.fromEntries(
-            ast.propertySignatures.map((field) => [String(field.name), describe(field.type, child(path, String(field.name)))])
-          )
-        }
-      }
-      const leaf = { ...base, secret: secret ? { wrapped: false, label: undefined } : undefined }
-      if (AST.isString(ast) && !date) {
-        const length = lengthsOf(ast)
-        return {
-          ...leaf,
-          type: "string",
-          required: base.required && (refusesEmpty(codec, "") ?? (length.minLength ?? 0) > 0),
-          ...length,
-          ...(format === undefined ? undefined : { format })
-        }
-      }
-      if (AST.isBoolean(ast)) return { ...leaf, type: "boolean" }
-      if (!secret && !date) {
-        for (const { read } of known) {
-          const found = read(ast, leaf, isChoice ? literals : undefined)
-          if (found !== undefined) return found
-        }
-      }
-    }
-    throw new Error(
-      `OmegaForm ${name}: ${path === "" ? "the schema" : `"${path}"`} needs a part this form doesn't name: ${
-        first === undefined || (members.length > 1 && !isChoice)
-          ? "`shapes: OmegaForm.part.shapes`"
-          : partFor(first, isChoice)
-      }`
-    )
+    if (literals.length === members.length) return read(first, base, path, literals)
+    return members.length === 1 ? read(first, base, path) : refuse(path, "other")
   }
   return describe(schema.ast, "")
 }
@@ -204,19 +203,24 @@ const change: Engine["change"] = (root, state, path, given) => {
 const decodeOptions: AST.ParseOptions = { errors: "all", reportInput: true }
 
 const issuesWith = (known: ReadonlyArray<Knows>): Engine["issuesFor"] => (schema, root) => {
-  const leafText = (issue: SchemaIssue.Issue, path: string): IssueText => {
-    if (issue._tag === "MissingKey") return say("validation.empty")
-    if (issue._tag === "InvalidType") {
-      const { ast, input } = issue
-      if (input === undefined || AST.isString(ast)) return say("validation.empty")
-      if (AST.isBoolean(ast)) return say("validation.not_a_valid", { type: "boolean" })
-      if (AST.isNumber(ast)) return expected(input)
-    }
-    const node = lookup(root, path)
-    return issue._tag === "InvalidValue" && node?.type === "string" && node.format === "email"
-      ? say("validation.email.invalid")
-      : say("validation.not_a_valid")
-  }
+  const leafText = (issue: SchemaIssue.Leaf, path: string): IssueText =>
+    Match.value(issue).pipe(
+      Match.tags({
+        MissingKey: () => say("validation.empty"),
+        InvalidType: ({ ast, input }) => {
+          if (input === undefined || AST.isString(ast)) return say("validation.empty")
+          if (AST.isBoolean(ast)) return say("validation.not_a_valid", { type: "boolean" })
+          return AST.isNumber(ast) ? expected(input) : say("validation.not_a_valid")
+        },
+        InvalidValue: () => {
+          const node = lookup(root, path)
+          return node?.type === "string" && node.format === "email"
+            ? say("validation.email.invalid")
+            : say("validation.not_a_valid")
+        }
+      }),
+      Match.orElse(() => say("validation.not_a_valid"))
+    )
   const expected = (input: unknown) =>
     known.find((one) => one.expected !== undefined)?.expected?.(input) ?? say("validation.not_a_valid")
   const checked: CheckText = (issue) =>
@@ -228,31 +232,27 @@ const issuesWith = (known: ReadonlyArray<Knows>): Engine["issuesFor"] => (schema
     translation: Translation
   ): ReadonlyArray<ValidationIssue> => {
     const text = override ?? written(issue, translation)
-    switch (issue._tag) {
-      case "Pointer":
-        return collect(issue.issue, issue.path.map(String).reduce(child, path), text, translation)
-      case "Encoding":
-        return collect(issue.issue, path, text, {})
-      case "Composite":
-        return issue.issues.flatMap((inner) => collect(inner, path, text, translation))
-      case "Filter":
-        return collect(issue.issue, path, text ?? checked(issue), translationIn(issue.filter.annotations))
-      case "AnyOf": {
-        if (text !== undefined) return [{ path, ...text }]
-        const { types } = issue.ast
-        if (types.every(AST.isLiteral)) {
-          const message = types.map(({ literal }) => literal).join(", ")
-          return [{ path, ...say("validation.not_a_valid", { type: "select", message }) }]
+    return Match.value(issue).pipe(
+      Match.tags({
+        Pointer: (pointer) => collect(pointer.issue, pointer.path.map(String).reduce(child, path), text, translation),
+        Encoding: (encoding) => collect(encoding.issue, path, text, {}),
+        Composite: (composite) => composite.issues.flatMap((inner) => collect(inner, path, text, translation)),
+        Filter: (filter) =>
+          collect(filter.issue, path, text ?? checked(filter), translationIn(filter.filter.annotations)),
+        AnyOf: (anyOf): ReadonlyArray<ValidationIssue> => {
+          if (text !== undefined) return [{ path, ...text }]
+          const { types } = anyOf.ast
+          if (types.every(AST.isLiteral)) {
+            const message = types.map(({ literal }) => literal).join(", ")
+            return [{ path, ...say("validation.not_a_valid", { type: "select", message }) }]
+          }
+          if (anyOf.issues.length > 0) return anyOf.issues.flatMap((inner) => collect(inner, path, undefined, translation))
+          const isNumber = lookup(root, path)?.type === "number"
+          return [{ path, ...(isNumber ? expected(anyOf.input) : say("validation.not_a_valid")) }]
         }
-        if (issue.issues.length > 0) return issue.issues.flatMap((inner) => collect(inner, path, undefined, translation))
-        return [{
-          path,
-          ...(lookup(root, path)?.type === "number" ? expected(issue.input) : say("validation.not_a_valid"))
-        }]
-      }
-      default:
-        return [{ path, ...(text ?? leafText(issue, path)) }]
-    }
+      }),
+      Match.orElse((leaf) => [{ path, ...(text ?? leafText(leaf, path)) }])
+    )
   }
   const decode = Schema.decodeUnknownResult(schema)
   return (draft) =>

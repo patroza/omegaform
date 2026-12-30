@@ -86,28 +86,23 @@ export const translationIn = ({ key, params }: Readonly<Record<string, unknown>>
   return Predicate.isReadonlyObject(params) ? { key, params } : { key }
 }
 
-const annotationsOf = (issue: SchemaIssue.Issue): Readonly<Record<string, unknown>> | undefined => {
-  switch (issue._tag) {
-    case "Pointer":
-    case "Composite":
-    case "Encoding":
-      return undefined
-    case "Filter":
-      return issue.filter.annotations
-    default:
-      return "annotations" in issue ? issue.annotations : issue.ast.annotations
-  }
-}
-
-const messageKeys: Readonly<Record<string, string>> = {
-  MissingKey: "messageMissingKey",
-  UnexpectedKey: "messageUnexpectedKey"
-}
-
 /** A message the schema writes on the part that failed, the way Effect's own formatter finds it. */
 export const written = (issue: SchemaIssue.Issue, translation: Translation): WrittenText | undefined => {
-  const annotations = annotationsOf(issue)
-  const message = annotations?.[messageKeys[issue._tag] ?? "message"]
+  const annotations: Readonly<Record<string, unknown>> | undefined = Match.value(issue).pipe(
+    Match.tags({
+      Pointer: () => undefined,
+      Composite: () => undefined,
+      Encoding: () => undefined,
+      Filter: ({ filter }) => filter.annotations
+    }),
+    Match.orElse((other) => "annotations" in other ? other.annotations : other.ast.annotations)
+  )
+  const key = Match.value(issue).pipe(
+    Match.tag("MissingKey", () => "messageMissingKey"),
+    Match.tag("UnexpectedKey", () => "messageUnexpectedKey"),
+    Match.orElse(() => "message")
+  )
+  const message = annotations?.[key]
   if (!Predicate.isString(message)) return undefined
   const own = translationIn(annotations)
   // The text a filter returns is on the issue inside, and its `key` on the filter.

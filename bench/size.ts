@@ -43,7 +43,7 @@ const everyForm = form(
 
 const small = (options: string) => `const Example = OmegaForm.small({ ${options} }).make("Example", schema)`
 const full = `const Example = OmegaForm.make("Example", schema)`
-const { part } = { part: "OmegaForm.part" }
+const part = "OmegaForm.part"
 const inputs = ["checkbox", "radio", "checkboxes", "date", "number"]
   .map((name) => `${name === "checkbox" ? "boolean" : name}: ${part}.${name}`)
 

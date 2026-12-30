@@ -34,7 +34,7 @@ export default defineMain({
           "Two columns"
         ],
         "Customization",
-        ["Shared setup", "Custom UI", "Effect UI", "Wrapper", "Summary", "Custom kind", "Override kind"],
+        ["Shared setup", "Small form", "Custom UI", "Effect UI", "Wrapper", "Summary", "Custom kind", "Override kind"],
         "Styling",
         ["Basics", "Custom theme", "Rules", "Parts", "Frameworks", "Classes", "Vite"],
         "Translations",

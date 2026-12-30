@@ -1,0 +1,75 @@
+import { Markdown, Meta } from "@storybook/addon-docs/blocks"
+
+<Meta title="OmegaForm/Customization/Small form" />
+
+# Small form
+
+`OmegaForm.make` reads every schema and brings every built-in input, so any form can grow. On a page where every kilobyte counts, such as a public contact form, `OmegaForm.small` creates forms that load only the parts they name:
+
+```ts
+import { OmegaForm } from "@omega-effect/form"
+
+const form = OmegaForm.small({
+  inputs: {
+    string: OmegaForm.part.text,
+    email: OmegaForm.part.email,
+    textarea: OmegaForm.part.textarea
+  },
+  status: OmegaForm.part.status
+})
+
+const ContactForm = form.make("ContactForm", Contact, { save: (contact) => SendContact.make({ contact }) })
+```
+
+The form is then written and used as any other, with `Form`, `Input` and `write`. When it outgrows its parts, replace `OmegaForm.small({ … })` with `OmegaForm.init()`: the rest stays as it is.
+
+Write `OmegaForm.part.text` in full. After `const { part } = OmegaForm` a bundler can't tell which parts you use, and keeps all of them.
+
+## What each part adds
+
+Measured with `pnpm build && node bench/size.ts`, gzipped, on a page that already has Effect UI:
+
+<Markdown>{`
+| Form | Added to the page |
+|---|---|
+| Three text fields, \`OmegaForm.make\` | 52.0 kB, and 34.6 kB more when it draws an input with a popup |
+| Three text fields, \`OmegaForm.small\` | 21.6 kB |
+| … with \`number\` | 23.5 kB |
+| … with \`radio\` | 26.1 kB |
+| … with \`errors\` | 22.8 kB |
+| … with \`status\` | 21.7 kB |
+| … with \`rows\` | 29.7 kB |
+| Every type of field, with \`errors\`, \`status\` and \`rows\` | 37.7 kB |
+`}</Markdown>
+
+## The parts
+
+`part` stands for `OmegaForm.part` here.
+
+<Markdown>{`
+| You need | You name |
+|---|---|
+| Text | \`string: part.text\`, and \`email\`, \`password\`, \`textarea\`, \`tel\`, \`url\`, \`search\`, \`color\` under their own names |
+| A number | \`number: part.number\`, \`range: part.range\` |
+| Yes or no | \`boolean: part.checkbox\` |
+| One of a list | \`radio: part.radio\`, and \`select\`, \`autocomplete\` for their \`kind\` |
+| Several of a list | \`checkboxes: part.checkboxes\`, and \`multiple\`, \`autocompletemultiple\` for their \`kind\` |
+| A date or a time | \`date: part.date\`, \`time: part.time\` |
+| The error list, \`Errors\` | \`errors: part.errors\`, or \`part.errorsWith(view)\` for your own |
+| \`Status\` | \`status: part.status\` |
+| Rows, \`array\` | \`rows: part.rows\` |
+| Unions with \`tag\`, a \`Schema.Redacted\`, tuples, records | \`shapes: part.shapes\` |
+`}</Markdown>
+
+`checkboxes`, `date`, `rows` and `shapes` bring the code that reads every schema: after the first of them, the others cost little.
+
+An input of your own goes in `inputs` as it is. One for a number, a list to choose from or a date also needs what the form has to know about that type: `rating: part.numeric(stars)`, `part.choice(cards)`, `part.choices(tags)` or `part.dated(calendar)`.
+
+## A part that is missing
+
+- An `Input` for a type or a `kind` without its input doesn't compile. Neither does `Errors`, `Status`, `array` or `tag` without its part.
+- What the types can't say, `make` says when the page loads: `OmegaForm ContactForm: "guests" needs a part this form doesn't name: number: OmegaForm.part.number`. This covers fields that nobody draws, and a text with the format `email`.
+
+## What only `OmegaForm.make` has
+
+`AutoGen`, `field` and `clear` in the `view` of `Form`, `followInitial`, `omitUnfilledRows`, the form as the browser posted it (`from`), and texts from a provider (`trans: { from, texts }`). A small form takes `trans` as messages, in `small` and in the props of `Form`.
