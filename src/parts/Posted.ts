@@ -18,7 +18,6 @@ import { set } from "../core/path.ts"
 import { Message } from "../form/form.ts"
 import type { View } from "./Form.ts"
 import type { Answer } from "./internal/answer.ts"
-import type { Any } from "./internal/core.ts"
 
 export type { Answer } from "./internal/answer.ts"
 
@@ -31,6 +30,11 @@ export interface Posted<T, E> {
   }): UiView.Content<M>
 }
 
+const Refused = Schema.Struct({ path: Schema.String, message: Schema.String })
+const Props = Schema.Struct({
+  answer: Schema.optional(Schema.Struct({ values: Schema.optional(Schema.Unknown), errors: Schema.Array(Refused) }))
+})
+
 /**
  * Creates a form from a name and the type of a schema.
  *
@@ -40,37 +44,34 @@ export const make = <S extends { readonly Type: unknown; readonly Encoded: unkno
   name: string
 ): Posted<S["Type"], S["Encoded"]> =>
   // SAFETY: the types of the form come from its schema.
-  Html.component({
-    name,
-    // SAFETY: the page hands over what `Server.read` gave.
-    props: Schema.Struct({ answer: Schema.optional(Schema.Unknown as Schema.Codec<Answer, unknown>) }),
-    model: Schema.Unknown,
-    message: Message,
-    restore: false
-  }).make({
+  Html.component({ name, props: Props, model: Schema.Unknown, message: Message, restore: false }).make({
     init: ({ props }) => props.answer?.values ?? {},
     // What people typed stays when the page around the form draws it again.
     update: ($, message) => message._tag === "ChangedField" ? set($.model, message.path, message.value) : $.model,
     parts: (p, values) => {
       const errors = p.props.answer?.errors ?? []
-      const root = p.part("form", (b) => b.attrs({ novalidate: "", "data-omega-posted": "" }))
       const first = errors.find(({ path }) => path !== "")?.path ?? null
-      /** Without a script the browser itself moves the focus to the first error. */
-      const focused = <B extends Html.VoidElement<Message>>(wire: (b: B) => Html.VoidElement<Message>) =>
-        (b: B) => {
+      const root = p.part("form", (b) => b.attrs({ novalidate: "", "data-omega-posted": "" }))
+      const part = (tag: never, wire: (b: never) => Html.VoidElement<Message>) =>
+        // The only `<form>` a form draws is its root.
+        tag === "form" ? root : p.part(tag, (b: never) => {
           const control = wire(b)
+          // Without a script the browser itself moves the focus to the first error.
           return control.elementAttrs["name"] === first ? control.attr("autofocus", "") : control
-        }
-      const form: Partial<Any> = {
-        // SAFETY: a form that the browser doesn't save has no state besides its values.
-        state: { more: {} } as never,
-        // SAFETY: the only `<form>` a form draws is its root.
-        own: { ...p, part: (tag: never, wire: never) => tag === "form" ? root : p.part(tag, focused(wire) as never) } as never,
+        })
+      return {
+        state: {
+          session: { shown: [], state: { draft: values, baseline: values, submitted: errors.length > 0, edited: [] } },
+          starts: 0,
+          more: {}
+        },
+        own: { ...p, part },
         issues: errors,
-        messages: (issue) => "message" in issue ? issue.message : "",
-        idOf: (path) => p.id("field", path),
-        values
+        messages: (issue: { readonly message: string }) => issue.message,
+        idOf: (path: string) => p.id("field", path),
+        values,
+        isDirty: false,
+        isSubmitted: errors.length > 0
       }
-      return { ...form, isDirty: false, isSubmitted: errors.length > 0 }
     }
   }) as never

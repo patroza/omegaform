@@ -74,8 +74,10 @@ const send = async (form: HTMLFormElement, button: HTMLElement | null) => {
   const response = await fetch(form.getAttribute("action") ?? location.href, {
     method: "POST",
     headers: { accept: "application/json" },
-    // SAFETY: a form with a file says so in its `enctype`, so all that is left here is text.
-    body: form.enctype === "multipart/form-data" ? data : new URLSearchParams(data as never),
+    body: form.enctype === "multipart/form-data"
+      ? data
+      // A form with a file says so in its `enctype`, so here is only text.
+      : new URLSearchParams([...data].flatMap(([name, value]) => typeof value === "string" ? [[name, value]] : [])),
     signal: AbortSignal.timeout(30_000)
   })
   if (response.redirected) return response.url
