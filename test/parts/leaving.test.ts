@@ -41,7 +41,7 @@ it.effect("stops a form without the plug-in under a leave warning, and names the
     const Page = dialogWith((h) => Bare.Form(h, { view: ({ form }) => root(form)(h.form).children(h.input) }))
     const exit = yield* Effect.exit(HtmlServer.renderToHtml(Page, {}))
     const said = Exit.match(exit, {
-      onSuccess: ({ failures }) => failures.map(String).join(),
+      onSuccess: ({ failures }) => failures.map(({ cause }) => Cause.pretty(cause)).join(),
       onFailure: Cause.pretty
     })
     assert.include(said, "OmegaForm Bare: what is around the form needs the plug-in \"leaving\"")

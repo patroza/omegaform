@@ -26,7 +26,7 @@ const refusal = (view: (h: Html.H<never>) => View.Content<never>, path: string) 
     const said = Exit.match(exit, {
       onSuccess: ({ failures, html, state }) => {
         assert.notInclude(html + JSON.stringify(state), secret)
-        return failures.map(String).join()
+        return failures.map(({ cause }) => Cause.pretty(cause)).join()
       },
       onFailure: Cause.pretty
     })
