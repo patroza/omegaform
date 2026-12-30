@@ -4,13 +4,14 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { make, root } from "../../src/parts/core.ts"
-import { field } from "../../src/parts/field.ts"
-import { frame } from "../../src/parts/frame.ts"
-import { kept } from "../../src/parts/kept.ts"
-import { rows } from "../../src/parts/rows.ts"
-import { union } from "../../src/parts/union.ts"
-import { english } from "../../src/parts/words.ts"
+import { root } from "../../src/parts/internal/core.ts"
+import { field } from "../../src/parts/internal/field.ts"
+import { frame } from "../../src/parts/internal/frame.ts"
+import { kept } from "../../src/parts/internal/kept.ts"
+import { rows } from "../../src/parts/internal/rows.ts"
+import { union } from "../../src/parts/internal/union.ts"
+import { english } from "../../src/parts/internal/words.ts"
+import { build } from "./build.ts"
 
 const Request = Schema.Struct({
   name: Schema.NonEmptyString,
@@ -30,7 +31,7 @@ const Request = Schema.Struct({
 }).check(
   Schema.makeFilter(({ city, name }) => city !== "Rome" || { path: ["city"], issue: `${name} has no branch in Rome` })
 )
-const RequestForm = make("RequestForm", Request)
+const RequestForm = build("RequestForm", Request, { messages: english })
 
 type Text =
   | "name"
@@ -53,10 +54,10 @@ const RequestPage = Html.component({ name: "RequestPage", model: Schema.Null, me
     return $.model
   },
   view: (h) =>
-    RequestForm.Form(h, {
+    RequestForm(h, {
       props: { initial: { extra: { code: "1" } } },
       onEmit: { Submitted: ({ value }) => Message.Sent({ value }) },
-      view: ({ form }) => {
+      view: (form) => {
         const contact = union(form, "contact", { Email: "By email", Phone: "By phone" })
         const text = (path: Text) =>
           kept(form, path, () => {
@@ -72,7 +73,7 @@ const RequestPage = Html.component({ name: "RequestPage", model: Schema.Null, me
           text("name"),
           text("city"),
           text("extra.code"),
-          frame(h, contact.field, { label: "Contact", words: english }, (described) =>
+          frame(h, form, contact.field, { label: "Contact" }, (described) =>
             contact.field.control(h.select.attrs(described)).children(
               h.option.attr("value", "").children("Choose"),
               contact.options.map(({ key, label }) => h.option.key(key).attr("value", key).children(label))

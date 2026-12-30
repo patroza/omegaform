@@ -36,6 +36,7 @@
     ".": "./src/index.ts",
     "./oxlint": "./src/oxlint/index.ts",
     "./omega-form.css": "./src/ui/omega-form.css",
+    "./internal/*": null,
     "./*": "./src/parts/*.ts"
   },
   "publishConfig": {
@@ -53,6 +54,7 @@
         "default": "./dist/package/oxlint/index.js"
       },
       "./omega-form.css": "./dist/package/ui/omega-form.css",
+      "./internal/*": null,
       "./*": {
         "types": "./dist/package/parts/*.d.ts",
         "default": "./dist/package/parts/*.js"

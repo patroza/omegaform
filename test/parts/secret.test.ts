@@ -2,9 +2,10 @@ import { assert, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Redacted, Schema } from "effect"
 import type { View } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
-import { type Any, make, root } from "../../src/parts/core.ts"
-import { defaults } from "../../src/parts/defaults.ts"
-import { travel } from "../../src/parts/travel.ts"
+import { withDefaults } from "../../src/core/plain-defaults.ts"
+import { type Any, root } from "../../src/parts/internal/core.ts"
+import { travel } from "../../src/parts/internal/travel.ts"
+import { build } from "./build.ts"
 
 const secret = "hunter2hunter2"
 const Password = Schema.RedactedFromValue(Schema.String)
@@ -34,19 +35,19 @@ const refusal = (view: (h: Html.H<never>) => View.Content<never>, path: string) 
     assert.notInclude(said, secret)
   })
 
-const SignIn = make("SignIn", Schema.Struct({ name: Schema.String, password: Password }))
+const SignIn = build("SignIn", Schema.Struct({ name: Schema.String, password: Password }))
 
 it.effect("refuses a secret in `initial` by its field, without its value", () =>
   refusal(
     (h) =>
-      SignIn.Form(h, { props: { initial: { name: "Ada", password: secret } }, view: ({ form }) => page(h, form) }),
+      SignIn(h, { props: { initial: { name: "Ada", password: secret } }, view: (form) => page(h, form) }),
     "password"
   ))
 
 it.effect("draws a form with a secret nobody filled in", () =>
   Effect.gen(function*() {
     const { failures, html } = yield* drawn((h) =>
-      SignIn.Form(h, { props: { initial: { name: "Ada", password: "" } }, view: ({ form }) => page(h, form) })
+      SignIn(h, { props: { initial: { name: "Ada", password: "" } }, view: (form) => page(h, form) })
     )
     assert.deepStrictEqual(failures, [])
     assert.include(html, "<form")
@@ -57,7 +58,7 @@ const Deep = Schema.Struct({
   tokens: Schema.Record(Schema.String, Password),
   way: Schema.Union([Schema.Struct({ phone: Schema.String }), Schema.Struct({ pin: Password })])
 })
-const DeepForm = make("DeepForm", Deep, travel)
+const DeepForm = build("DeepForm", Deep, { codec: travel })
 const empty = { accounts: [], tokens: {}, way: { phone: "1" } }
 
 it.effect.each([
@@ -65,13 +66,13 @@ it.effect.each([
   { path: "tokens.shop", initial: { ...empty, tokens: { shop: secret } } },
   { path: "way.pin", initial: { ...empty, way: { pin: secret } } }
 ])("finds a secret at $path", ({ initial, path }) =>
-  refusal((h) => DeepForm.Form(h, { props: { initial }, view: ({ form }) => page(h, form) }), path))
+  refusal((h) => DeepForm(h, { props: { initial }, view: (form) => page(h, form) }), path))
 
-const Filled = make(
+const Filled = build(
   "Filled",
   Schema.Struct({ password: Password.pipe(Schema.withConstructorDefault(Effect.succeed(Redacted.make(secret)))) }),
-  defaults
+  { fills: withDefaults }
 )
 
 it.effect("refuses a secret that is a default of the schema", () =>
-  refusal((h) => Filled.Form(h, { view: ({ form }) => page(h, form) }), "password"))
+  refusal((h) => Filled(h, { view: (form) => page(h, form) }), "password"))

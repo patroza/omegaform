@@ -49,7 +49,7 @@ export const entries: Readonly<Record<string, Entry>> = {
   "one text field": { uses: [], limit: [3042, 13444], code: small("", field) },
   "+ save": {
     uses: ["save"],
-    limit: [3940, 14953],
+    limit: [3935, 14355],
     code: small(".pipe(Form.withSave(() => null))", `${field}, Form.submit(form)(h.button)`)
   },
   "+ leave question": { uses: ["leaving"], limit: [3294, 13686], code: small(".pipe(Form.withLeaving)", field) },
@@ -61,13 +61,13 @@ export const entries: Readonly<Record<string, Entry>> = {
   "+ lists": { uses: ["rows"], limit: [3646, 14037], code: small("", `${field}, Rows.make(form, "people").add(h.button)`) },
   "contact form": {
     uses: ["english", "text", "save"],
-    limit: [4643, 15657],
+    limit: [4636, 15059],
     code: small(
       ".pipe(Form.withMessages(Messages.english), Form.withSave(() => null))",
       `${texts}, Form.submit(form)(h.button)`
     )
   },
-  "the full form": { uses: ["full"], limit: [39010, 50157], code: full(`Example.Input(h, "name")`) }
+  "the full form": { uses: ["full"], limit: [39010, 49874], code: full(`Example.Input(h, "name")`) }
 }
 
 const page = `
