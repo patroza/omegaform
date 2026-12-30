@@ -184,8 +184,16 @@ export const formWith = <const Name extends string, S extends Session, P extends
   given: Outfit<Name, S, P, Rp, Reads, Shares, Ps, R>
 ): FormComponent<Name, P, Ps, A, R, Shares, Rp> => {
   // SAFETY: the component only hands these values from one function of `given` to another, whatever their types are.
-  const outfit: Outfit<Name, Session, object, unknown, unknown, unknown, object, never> = given as never
-  const { changed, focus, parts, plugins, props, reader, reports, share } = outfit
+  const { changed, focus, name, parts, plugins, props, reader, reads: above, reports, share }: Outfit<
+    Name,
+    Session,
+    object,
+    unknown,
+    unknown,
+    unknown,
+    object,
+    never
+  > = given as never
   type Seen = Around<Session, object, unknown>
 
   const seen = ({ collected, props }: Pick<Seen, "collected" | "props">): Seen => ({
@@ -209,7 +217,7 @@ export const formWith = <const Name extends string, S extends Session, P extends
   })
 
   // SAFETY: only `share` looks at what is read, and it knows the names. Without a plug-in that reads, there are none.
-  const reads: AnyReads = outfit.reads as never
+  const reads: AnyReads = above as never
 
   const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.Unknown } })
 
@@ -220,7 +228,7 @@ export const formWith = <const Name extends string, S extends Session, P extends
   }
 
   const Form = Html.component({
-    name: outfit.name,
+    name,
     props,
     model: reader.codec,
     message: Message,

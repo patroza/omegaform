@@ -12,10 +12,10 @@ export interface Around {
 }
 
 /** The label, the hint, the error and the tip around a control. */
-export const frame = <M, V>(
-  h: Html.H<M>,
+export const frame = <M>(
+  h: Pick<Html.H<M>, "div" | "label" | "p">,
   { messages }: Pick<Any, "messages">,
-  { id, issues: [issue], path }: Field<V>,
+  { id, issues: [issue], path }: Pick<Field<unknown>, "id" | "issues" | "path">,
   { description, label, tip }: Around,
   control: (describedBy: string | undefined) => View.Content<M>
 ): View.Content<M> => {

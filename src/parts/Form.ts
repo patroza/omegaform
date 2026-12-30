@@ -25,6 +25,7 @@ import type { Initial, RootDraft } from "../core/shape.ts"
 import type { Rejection } from "../form/saving.ts"
 import * as core from "./internal/core.ts"
 import { leaving } from "./internal/leaving.ts"
+import { h } from "./internal/html.ts"
 import { errors as errorList } from "./internal/list.ts"
 import { isSaving as isBusy, refusals, saving, submit as submitButton } from "./internal/saving.ts"
 import type { Messages } from "./Messages.ts"
@@ -149,13 +150,19 @@ export const submit: (form: View.Any<"Form.withSave">) => UiView.Part<"button", 
  */
 export const isSaving: (form: View.Any<"Form.withSave">) => boolean = isBusy
 
+export interface ErrorsOptions {
+  readonly title: string
+  /** What each field is called, by path. */
+  readonly labels: Readonly<Record<string, string>>
+}
+
 /**
  * Everything that is wrong, with a link to each field. Draw it always, right before the buttons.
  *
  * @category parts
  */
-export const errors = <M>(
-  h: Html.H<M>,
-  form: View.Any<"Form.withMessages">,
-  options: { readonly title: string; readonly labels: Readonly<Record<string, string>> }
-): UiView.Content<M> => errorList(h, form, { ...options, words: form.messages })
+export const errors: {
+  (options: ErrorsOptions): (form: View.Any<"Form.withMessages">) => UiView.Content<never>
+  (form: View.Any<"Form.withMessages">, options: ErrorsOptions): UiView.Content<never>
+} = dual(2, (form: View.Any<"Form.withMessages">, options: ErrorsOptions) =>
+  errorList(h, form, { ...options, words: form.messages }))

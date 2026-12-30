@@ -72,6 +72,8 @@ export interface Any<Has extends string = never> {
   readonly state: State
   readonly issues: ReadonlyArray<Issue>
   readonly tools: Tools
+  /** The current values, encoded and not validated. */
+  readonly values: unknown
   /** Makes the parts of this form. */
   readonly own: Parts<PlainProps>
   /** The id of the control of the field at `path`: its label and a link to it name the same. */

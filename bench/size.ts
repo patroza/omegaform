@@ -43,7 +43,7 @@ import * as Rows from "#src/parts/Rows.ts"
 const Example = Form.make("Example", schema)${pipe}
 export const run = page((h) => Example(h, { view: (form) => Form.root(form)(h.form).children(${body}) }))`
 const field = `Field.make(form, "name").control(h.input)`
-const texts = ["name", "email", "message"].map((name) => `Field.text(h, form, "${name}", { label: "${name}" })`).join()
+const texts = ["name", "email", "message"].map((name) => `Field.text(form, "${name}", { label: "${name}" })`).join()
 
 const full = (fields: string) => `
 import { OmegaForm } from "#src/index.ts"

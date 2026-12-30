@@ -36,7 +36,7 @@ export const bare = (h: Html.H<never>) =>
       const text: string | undefined = Field.make("count")(form).value
       const name = Field.make(form, "name")
       // @ts-expect-error nobody brings the words of an error
-      Field.text(h, form, "name", { label: "Name" })
+      Field.text(form, "name", { label: "Name" })
       // @ts-expect-error nobody brings the words of an error
       errors(h, form, { title: "Check", labels: {} })
       const [issue] = name.issues
@@ -58,3 +58,36 @@ export const wrong = Form.withSave(Bare, (_: { readonly other: string }) => Save
 
 export const saves = (h: Html.H<never>) =>
   Saves(h, { view: (form) => h.div(Form.submit(form)(h.button), String(Form.isSaving(form))) })
+
+const Talks = Bare.pipe(Form.withMessages(english))
+const nam = Field.text("nam", { label: "Name" })
+const count = Field.text("count", { label: "Count" })
+const name = Field.text("name", { label: "Name" })
+
+export const talks = (h: Html.H<never>) =>
+  Talks(h, {
+    view: (form) => {
+      const text = Field.text(form)
+      // @ts-expect-error no such field
+      Field.text(form, "nam", { label: "Name" })
+      // @ts-expect-error no such field, defined before the form was known
+      nam(form)
+      // @ts-expect-error no such field, with the form bound
+      text("nam", { label: "Name" })
+      // @ts-expect-error a number isn't a text box
+      Field.text(form, "count", { label: "Count" })
+      // @ts-expect-error a number isn't a text box, defined before the form was known
+      count(form)
+      // @ts-expect-error a number isn't a text box, with the form bound
+      text("count", { label: "Count" })
+      const bound: number | undefined = Field.make(form)("count").value
+      return h.div(
+        String(bound),
+        name(form),
+        text("name", { label: "Name" }),
+        Field.text(form, "name", { label: "Name" }),
+        Form.errors(form, { title: "Check", labels: {} }),
+        Form.errors({ title: "Check", labels: {} })(form)
+      )
+    }
+  })
