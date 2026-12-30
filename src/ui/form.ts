@@ -48,7 +48,8 @@ import {
 } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
 import { type Classes, marked, replaceable } from "./classes.ts"
-import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
+import { fieldReaderFor, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
+import { type FieldPart, fieldPartFor } from "./field-part.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
 import { LeavingKey } from "./unsaved.ts"
 
@@ -110,18 +111,6 @@ export type FormProps<E> = {
 
 /** `true`, or also what `save` answered, as the new `initial`. `undefined` when the answer doesn't have it. */
 export type FollowInitial<T, E, A> = boolean | ((result: A, sent: T) => Initial<E> | undefined)
-
-export type FieldPart = {
-  readonly value: string
-  readonly label: string
-  readonly required: boolean
-  readonly errors: ReadonlyArray<string>
-  /** The input's id, for its label's `for` attribute. */
-  readonly id: string
-  /** The id to put on the error element: the input references it. */
-  readonly errorId: string
-  readonly input: View.Part<"input", []>
-}
 
 /** Parts are functions that take one of your elements and return it wired up: `submit(h.button).children("Save")`. */
 export type FormParts<T, E> = {
@@ -825,29 +814,10 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
         submit: replaceable(submit, shared),
         reset: p.part("button", (b) => b.attr("type", "button").on("click", FormMessage.ClickedReset())),
         clear: p.part("button", (b) => b.attr("type", "button").on("click", FormMessage.ClickedClear())),
-        field: (path: string, { validateOnBlur }: { readonly validateOnBlur?: boolean | undefined } = {}) => {
-          const name = indexPath(rowKeys, path) ?? path
-          const { errors, label, required, value: held } = readField(form, name)
-          const value = Predicate.isString(held) ? held : ""
-          const ids = { id: p.id("field", path), errorId: p.id("error", path) }
-          const state = { invalid: errors.length > 0, required, hint: false, tip: false }
-          return {
-            value,
-            label,
-            required,
-            errors,
-            ...ids,
-            input: p.part("input", (b) => {
-              const control = b
-                .attrs(controlAttrs(state, { ...ids, hintId: p.id("hint", path), tipId: p.id("tip", path) }, name))
-                .attr("type", "text")
-                .disabled(saving)
-                .value(value)
-                .on("input", ({ value }) => FormMessage.ChangedField({ path, value, typed: true }))
-              return guides(path, validateOnBlur) ? control.on("blur", FormMessage.LeftField({ path })) : control
-            })
-          }
-        },
+        field: fieldPartFor(p, form, readField, {
+          changed: (path, value) => FormMessage.ChangedField({ path, value, typed: true }),
+          left: (path) => FormMessage.LeftField({ path })
+        }),
         // SAFETY: the core returns one of the tags the schema gives the union at `path`.
         tag: ((path = "") => {
           const index = indexPath(rowKeys, path)

@@ -57,6 +57,7 @@ Measured with `pnpm build && node bench/size.ts`, gzipped, on a page that alread
 | A date or a time | \`date: part.date\`, \`time: part.time\` |
 | The error list, \`Errors\` | \`errors: part.errors\`, or \`part.errorsWith(view)\` for your own |
 | \`Status\` | \`status: part.status\` |
+| The value, label and errors of a field in the \`view\`, \`field\` | \`fields: part.fields\` |
 | Rows, \`array\` | \`rows: part.rows\` |
 | Unions with \`tag\`, a \`Schema.Redacted\`, tuples, records | \`shapes: part.shapes\` |
 `}</Markdown>
@@ -67,9 +68,9 @@ An input of your own goes in `inputs` as it is. One for a number, a list to choo
 
 ## A part that is missing
 
-- An `Input` for a type or a `kind` without its input doesn't compile. Neither does `Errors`, `Status`, `array` or `tag` without its part.
+- An `Input` for a type or a `kind` without its input doesn't compile. Neither does `Errors`, `Status`, `field`, `array` or `tag` without its part.
 - What the types can't say, `make` says when the page loads: `OmegaForm ContactForm: "guests" needs a part this form doesn't name: number: OmegaForm.part.number`. This covers fields that nobody draws, and a text with the format `email`.
 
 ## What only `OmegaForm.make` has
 
-`AutoGen`, `field` and `clear` in the `view` of `Form`, `followInitial`, `omitUnfilledRows`, the form as the browser posted it (`from`), and texts from a provider (`trans: { from, texts }`). A small form takes `trans` as messages, in `small` and in the props of `Form`.
+`AutoGen`, `clear` in the `view` of `Form`, `followInitial`, `omitUnfilledRows`, the form as the browser posted it (`from`), and texts from a provider (`trans: { from, texts }`). A small form takes `trans` as messages, in `small` and in the props of `Form`.

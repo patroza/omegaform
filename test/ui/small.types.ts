@@ -26,6 +26,7 @@ const Most = small({
   },
   errors: part.errors,
   status: part.status,
+  fields: part.fields,
   rows: part.rows
 }).make("Most", Fields)
 
@@ -43,6 +44,13 @@ export const Page = Html.component({ name: "Page", model: Schema.Null, message: 
       Text.Form(h, {
         // @ts-expect-error rows aren't named
         view: ({ array, root }) => root(h.form).children(array === undefined ? "" : "rows")
+      }),
+      Text.Form(h, {
+        // @ts-expect-error `field` isn't named
+        view: ({ field, root }) => root(h.form).children(field === undefined ? "" : "field")
+      }),
+      Most.Form(h, {
+        view: ({ field, root }) => root(h.form).children(field("name").input(h.input))
       }),
       Most.Form(h, {
         view: ({ array, root }) => root(h.form).children(array("topics").add(h.button))

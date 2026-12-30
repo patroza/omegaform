@@ -10,6 +10,7 @@ import { child, segments } from "../core/path.ts"
 import { addRowTo, removeRowFrom } from "../core/session.ts"
 import { indexPath, rowPath, rows as rowsIn } from "../core/state.ts"
 import { errorsFor, summaryWith, type SummaryView } from "./errors.ts"
+import { fieldPartFor } from "./field-part.ts"
 import { FocusErrors, FocusRejected, FocusRow } from "./form.ts"
 import { autocompleteInput, autocompleteMultipleInput } from "./inputs/autocomplete.ts"
 import { checkbox as checkboxInput } from "./inputs/checkbox.ts"
@@ -23,7 +24,7 @@ import { selectInput } from "./inputs/select.ts"
 import { timeInput } from "./inputs/time.ts"
 import { InputMessage, type Renderer } from "./renderer.ts"
 import { rowPartsFor } from "./rows.ts"
-import type { ErrorsPart, PartOf, RowsPart, ShapesPart, StatusPart } from "./small.ts"
+import type { ErrorsPart, FieldsPart, PartOf, RowsPart, ShapesPart, StatusPart } from "./small.ts"
 import { statusFor } from "./status.ts"
 
 export {
@@ -143,6 +144,9 @@ export const errors: ErrorsPart = {
 
 /** `Status`, which tells screen readers that the form is saving, or that a row is gone. */
 export const status: StatusPart = { status: statusFor }
+
+/** `field` in the `view` of the form: the value, label and errors of a field, for markup that `Input` can't provide. */
+export const fields: FieldsPart = { field: fieldPartFor }
 
 /** Lists, with buttons to add and remove rows: `array` in the `view` of the form. It reads every schema. */
 export const rows: RowsPart = {

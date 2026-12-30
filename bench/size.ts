@@ -55,6 +55,7 @@ const pages = {
   "… with radio": page(`${text}\n${small(`inputs: { string: ${part}.text, radio: ${part}.radio }`)}`, textForm),
   "… with errors": page(`${text}\n${small(`inputs: { string: ${part}.text }, errors: ${part}.errors`)}`, textForm),
   "… with status": page(`${text}\n${small(`inputs: { string: ${part}.text }, status: ${part}.status`)}`, textForm),
+  "… with fields": page(`${text}\n${small(`inputs: { string: ${part}.text }, fields: ${part}.fields`)}`, textForm),
   "… with rows": page(`${text}\n${small(`inputs: { string: ${part}.text }, rows: ${part}.rows`)}`, textForm),
   "every type, make": page(`${every}\n${full}`, everyForm),
   "every type, small": page(

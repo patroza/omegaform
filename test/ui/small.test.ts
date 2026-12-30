@@ -1,7 +1,7 @@
 import { assert, describe, it, layer } from "@effect/vitest"
 import { Deferred, Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { OmegaForm } from "../../src/index.ts"
@@ -11,7 +11,8 @@ const { part } = OmegaForm
 const smallForm = OmegaForm.small({
   inputs: { string: part.text, textarea: part.textarea, number: part.number, boolean: part.checkbox, radio: part.radio },
   errors: part.errors,
-  status: part.status
+  status: part.status,
+  fields: part.fields
 })
 // SAFETY: a form of `init` has everything a small one has. The same page is drawn with both, so they can't drift apart.
 const fullForm: typeof smallForm = OmegaForm.init() as never
@@ -70,7 +71,7 @@ const pageOf = (form: typeof smallForm) => {
         OrderForm.Form(h, {
           props: { initial: { name: "Ada", count: 2, size: "S" } },
           onEmit: { Submitted: ({ value }) => Emitted.Sent({ value }) },
-          view: ({ isDirty, isValid, reset, root, saving, submit, submitted, values }) =>
+          view: ({ field, isDirty, isValid, reset, root, saving, submit, submitted, values }) =>
             root(h.form).children(
               OrderForm.Input(h, "name", { hint: "As on the parcel", validateOnBlur: true }),
               OrderForm.Input(h, "note", { kind: "textarea" }),
@@ -80,6 +81,7 @@ const pageOf = (form: typeof smallForm) => {
               h.output.attr("data-testid", "state").children(
                 [isDirty, isValid, saving, submitted, values.name].map(String).join(" ")
               ),
+              h.p.attr("data-testid", "name").children([field("name").value, ...field("name").errors].join(": ")),
               OrderForm.Errors(h),
               submit(h.button).children("Send"),
               reset(h.button).children("Reset"),
@@ -139,7 +141,9 @@ for (const [kind, form] of Object.entries({ small: smallForm, full: fullForm }))
         yield* play.expect(summary).toHaveText(/Enter at least 2 characters/)
         yield* play.expect(summary).toHaveText(/Enter a number/)
         yield* play.expect(count).toHaveValue("1,")
+        yield* play.expect(Locator.testId("name")).toHaveText("A: Enter at least 2 characters")
         yield* play.type(name, "Al")
+        yield* play.expect(Locator.testId("name")).toHaveText("Al")
         yield* play.expect(name).toHaveAttribute("aria-invalid", false)
         yield* play.expect(count).toHaveAttribute("aria-invalid", "true")
         yield* play.type(count, "0")
@@ -175,6 +179,14 @@ for (const [kind, form] of Object.entries({ small: smallForm, full: fullForm }))
         yield* play.expect(name).toHaveAttribute("aria-invalid", false)
         yield* play.expect(state).toHaveText("false undefined false false Ada")
       }))
+
+    it.live("is drawn on the server with its values", () =>
+      Effect.gen(function*() {
+        const { html } = yield* HtmlServer.renderToHtml(pageOf(form), {})
+        for (const drawn of ["method=\"post\"", "name=\"name\"", "value=\"Ada\"", "As on the parcel"]) {
+          assert.include(html, drawn)
+        }
+      }).pipe(Effect.provide(SaveOrder.layer)))
 
     it.effect("takes a value written from outside", () =>
       Effect.gen(function*() {

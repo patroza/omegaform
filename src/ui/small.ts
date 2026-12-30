@@ -48,6 +48,7 @@ import {
   type Usable,
   type Wrapper
 } from "./renderer.ts"
+import type { fieldPartFor } from "./field-part.ts"
 import type { rowPartsFor } from "./rows.ts"
 import type { statusFor } from "./status.ts"
 import { LeavingKey } from "./unsaved.ts"
@@ -113,15 +114,20 @@ export interface RowsPart {
   readonly taken: (root: Node, decoder: SmallDecoder, session: SmallSession, path: string) => RowsEdit | undefined
 }
 
+export interface FieldsPart {
+  readonly field: typeof fieldPartFor
+}
+
 export interface ShapesPart {
   readonly shapes: Engine
   readonly tag: typeof tagAt
 }
 
-/** The parts besides the controls. A form has `Errors`, `Status`, `array` and `tag` only when it names them. */
+/** The parts besides the controls. A form has `Errors`, `Status`, `field`, `array` and `tag` only when it names them. */
 export interface SmallParts {
   readonly errors?: ErrorsPart
   readonly status?: StatusPart
+  readonly fields?: FieldsPart
   readonly rows?: RowsPart
   readonly shapes?: ShapesPart
 }
@@ -139,9 +145,10 @@ export interface SmallFormOptions<T, A, R> {
   readonly i18nNamespace?: string | undefined
 }
 
-/** The parts to attach to the markup of a small form: `array` and `tag` only with `rows` and `shapes`. */
+/** The parts to attach to the markup of a small form: `field`, `array` and `tag` only with their parts. */
 export type SmallFormParts<T, E, P extends SmallParts> =
   & Pick<FormParts<T, E>, "root" | "submit" | "reset" | "values" | "isDirty" | "isValid" | "submitted" | "saving">
+  & (P extends { readonly fields: FieldsPart } ? Pick<FormParts<T, E>, "field"> : unknown)
   & (P extends { readonly rows: RowsPart } ? Pick<FormParts<T, E>, "array"> : unknown)
   & (P extends { readonly shapes: ShapesPart } ? Pick<FormParts<T, E>, "tag"> : unknown)
 
@@ -359,8 +366,12 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
           "aria-disabled": saving ? "true" : undefined,
           "data-loading": saving ? "" : undefined
         }))
-      const form = parts.rows && share(model, p.collected, p.props)
-      const array = form && parts.rows?.rows(p, form, classes, {
+      const form = share(model, p.collected, p.props)
+      const field = parts.fields?.field(p, form, readField, {
+        changed: (path, value) => SmallMessage.ChangedField({ path, value }),
+        left: (path) => SmallMessage.LeftField({ path })
+      })
+      const array = parts.rows?.rows(p, form, classes, {
         added: (path) => SmallMessage.AddedRow({ path }),
         removed: (path) => SmallMessage.RemovedRow({ path })
       }, form.summary ?? p.id("rows"))
@@ -368,13 +379,14 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
         const index = indexPath(state.rowKeys, path)
         return index === undefined ? null : parts.shapes?.tag(root, state.draft, index)
       })
-      // SAFETY: `array` and `tag` are there when `P` has their parts, and the core gives the draft the schema's shape.
+      // SAFETY: `field`, `array` and `tag` are there when `P` has their parts, and the core gives the draft the schema's shape.
       return {
         root: postedByDefault(
           p.part("form", (b) => b.ref(Root).attr("novalidate", "").on("submit", SmallMessage.SubmittedForm()))
         ),
         submit: replaceable(submit, shared),
         reset: p.part("button", (b) => b.attr("type", "button").on("click", SmallMessage.ClickedReset())),
+        field,
         array,
         tag,
         values: engine.values(state.draft) as RootDraft<T, E>,
