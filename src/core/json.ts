@@ -1,4 +1,4 @@
-import { Match, Option, Predicate, Record, Schema } from "effect"
+import { Option, Predicate, Record, Schema } from "effect"
 
 const Special = Schema.Struct({ "~": Schema.Literals(["undefined", "bigint", "date"]), text: Schema.String })
 
@@ -28,12 +28,14 @@ export const toJson = (value: unknown): Option.Option<Schema.Json> => {
 
 export const fromJson = (json: Schema.Json): unknown => {
   if (isSpecial(json)) {
-    return Match.value(json["~"]).pipe(
-      Match.when("undefined", () => undefined),
-      Match.when("bigint", () => BigInt(json.text)),
-      Match.when("date", () => new Date(json.text)),
-      Match.exhaustive
-    )
+    switch (json["~"]) {
+      case "undefined":
+        return undefined
+      case "bigint":
+        return BigInt(json.text)
+      case "date":
+        return new Date(json.text)
+    }
   }
   if (Array.isArray(json)) return json.map(fromJson)
   // SAFETY: an object in JSON, and no array, has a JSON value under every key.

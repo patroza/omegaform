@@ -1,4 +1,4 @@
-import { Equal, Match, Predicate, Result, Schema, SchemaAST as AST, type SchemaIssue } from "effect"
+import { Equal, Predicate, Result, Schema, SchemaAST as AST, type SchemaIssue } from "effect"
 import { declaredDefault } from "./draft.ts"
 import type { Engine } from "./engine.ts"
 import {
@@ -203,24 +203,17 @@ const change: Engine["change"] = (root, state, path, given) => {
 const decodeOptions: AST.ParseOptions = { errors: "all", reportInput: true }
 
 const issuesWith = (known: ReadonlyArray<Knows>): Engine["issuesFor"] => (schema, root) => {
-  const leafText = (issue: SchemaIssue.Leaf, path: string): IssueText =>
-    Match.value(issue).pipe(
-      Match.tags({
-        MissingKey: () => say("validation.empty"),
-        InvalidType: ({ ast, input }) => {
-          if (input === undefined || AST.isString(ast)) return say("validation.empty")
-          if (AST.isBoolean(ast)) return say("validation.not_a_valid", { type: "boolean" })
-          return AST.isNumber(ast) ? expected(input) : say("validation.not_a_valid")
-        },
-        InvalidValue: () => {
-          const node = lookup(root, path)
-          return node?.type === "string" && node.format === "email"
-            ? say("validation.email.invalid")
-            : say("validation.not_a_valid")
-        }
-      }),
-      Match.orElse(() => say("validation.not_a_valid"))
-    )
+  const leafText = (issue: SchemaIssue.Leaf, path: string): IssueText => {
+    if (Predicate.isTagged(issue, "MissingKey")) return say("validation.empty")
+    if (Predicate.isTagged(issue, "InvalidType")) {
+      const { ast, input } = issue
+      if (input === undefined || AST.isString(ast)) return say("validation.empty")
+      if (AST.isBoolean(ast)) return say("validation.not_a_valid", { type: "boolean" })
+      if (AST.isNumber(ast)) return expected(input)
+    }
+    const node = Predicate.isTagged(issue, "InvalidValue") ? lookup(root, path) : undefined
+    return say(node?.type === "string" && node.format === "email" ? "validation.email.invalid" : "validation.not_a_valid")
+  }
   const expected = (input: unknown) =>
     known.find((one) => one.expected !== undefined)?.expected?.(input) ?? say("validation.not_a_valid")
   const checked: CheckText = (issue) =>
@@ -232,27 +225,26 @@ const issuesWith = (known: ReadonlyArray<Knows>): Engine["issuesFor"] => (schema
     translation: Translation
   ): ReadonlyArray<ValidationIssue> => {
     const text = override ?? written(issue, translation)
-    return Match.value(issue).pipe(
-      Match.tags({
-        Pointer: (pointer) => collect(pointer.issue, pointer.path.map(String).reduce(child, path), text, translation),
-        Encoding: (encoding) => collect(encoding.issue, path, text, {}),
-        Composite: (composite) => composite.issues.flatMap((inner) => collect(inner, path, text, translation)),
-        Filter: (filter) =>
-          collect(filter.issue, path, text ?? checked(filter), translationIn(filter.filter.annotations)),
-        AnyOf: (anyOf): ReadonlyArray<ValidationIssue> => {
-          if (text !== undefined) return [{ path, ...text }]
-          const { types } = anyOf.ast
-          if (types.every(AST.isLiteral)) {
-            const message = types.map(({ literal }) => literal).join(", ")
-            return [{ path, ...say("validation.not_a_valid", { type: "select", message }) }]
-          }
-          if (anyOf.issues.length > 0) return anyOf.issues.flatMap((inner) => collect(inner, path, undefined, translation))
-          const isNumber = lookup(root, path)?.type === "number"
-          return [{ path, ...(isNumber ? expected(anyOf.input) : say("validation.not_a_valid")) }]
-        }
-      }),
-      Match.orElse((leaf) => [{ path, ...(text ?? leafText(leaf, path)) }])
-    )
+    if (Predicate.isTagged(issue, "Pointer")) {
+      return collect(issue.issue, issue.path.map(String).reduce(child, path), text, translation)
+    }
+    if (Predicate.isTagged(issue, "Encoding")) return collect(issue.issue, path, text, {})
+    if (Predicate.isTagged(issue, "Composite")) {
+      return issue.issues.flatMap((inner) => collect(inner, path, text, translation))
+    }
+    if (Predicate.isTagged(issue, "Filter")) {
+      return collect(issue.issue, path, text ?? checked(issue), translationIn(issue.filter.annotations))
+    }
+    if (text !== undefined) return [{ path, ...text }]
+    if (!Predicate.isTagged(issue, "AnyOf")) return [{ path, ...leafText(issue, path) }]
+    const { types } = issue.ast
+    if (types.every(AST.isLiteral)) {
+      const message = types.map(({ literal }) => literal).join(", ")
+      return [{ path, ...say("validation.not_a_valid", { type: "select", message }) }]
+    }
+    if (issue.issues.length > 0) return issue.issues.flatMap((inner) => collect(inner, path, undefined, translation))
+    const isNumber = lookup(root, path)?.type === "number"
+    return [{ path, ...(isNumber ? expected(issue.input) : say("validation.not_a_valid")) }]
   }
   const decode = Schema.decodeUnknownResult(schema)
   return (draft) =>

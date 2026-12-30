@@ -1,4 +1,4 @@
-import { Match, Predicate, type SchemaIssue } from "effect"
+import { Predicate, type SchemaIssue } from "effect"
 import { filterMeta } from "./meta.ts"
 import { type ErrorKey, isErrorKey, type Params, type Trans, type ValidationKey } from "./trans.ts"
 
@@ -86,23 +86,24 @@ export const translationIn = ({ key, params }: Readonly<Record<string, unknown>>
   return Predicate.isReadonlyObject(params) ? { key, params } : { key }
 }
 
+const annotationsOf = (issue: SchemaIssue.Issue): Readonly<Record<string, unknown>> | undefined => {
+  if (Predicate.isTagged(issue, "Filter")) return issue.filter.annotations
+  // These only lead to the issue inside.
+  if (
+    Predicate.isTagged(issue, "Pointer") || Predicate.isTagged(issue, "Composite") || Predicate.isTagged(issue, "Encoding")
+  ) return undefined
+  return "annotations" in issue ? issue.annotations : issue.ast.annotations
+}
+
+const messageKey = (issue: SchemaIssue.Issue) => {
+  if (Predicate.isTagged(issue, "MissingKey")) return "messageMissingKey"
+  return Predicate.isTagged(issue, "UnexpectedKey") ? "messageUnexpectedKey" : "message"
+}
+
 /** A message the schema writes on the part that failed, the way Effect's own formatter finds it. */
 export const written = (issue: SchemaIssue.Issue, translation: Translation): WrittenText | undefined => {
-  const annotations: Readonly<Record<string, unknown>> | undefined = Match.value(issue).pipe(
-    Match.tags({
-      Pointer: () => undefined,
-      Composite: () => undefined,
-      Encoding: () => undefined,
-      Filter: ({ filter }) => filter.annotations
-    }),
-    Match.orElse((other) => "annotations" in other ? other.annotations : other.ast.annotations)
-  )
-  const key = Match.value(issue).pipe(
-    Match.tag("MissingKey", () => "messageMissingKey"),
-    Match.tag("UnexpectedKey", () => "messageUnexpectedKey"),
-    Match.orElse(() => "message")
-  )
-  const message = annotations?.[key]
+  const annotations = annotationsOf(issue)
+  const message = annotations?.[messageKey(issue)]
   if (!Predicate.isString(message)) return undefined
   const own = translationIn(annotations)
   // The text a filter returns is on the issue inside, and its `key` on the filter.
@@ -137,20 +138,26 @@ export const numberText = ({ filter, input }: SchemaIssue.Filter, shown: string)
   const min = (minimum: unknown, isExclusive: boolean) =>
     say(minimum === 0 ? "validation.number.positive" : "validation.number.min", { minimum, isExclusive })
   const max = (maximum: unknown, isExclusive: boolean) => say("validation.number.max", { maximum, isExclusive })
-  return Match.value(id).pipe(
-    Match.when("effect/schema/isInt", () => say("validation.integer.expected", { actualValue: shown })),
-    Match.when("effect/schema/isGreaterThanOrEqualTo", () => min(payload["minimum"], false)),
-    Match.when("effect/schema/isGreaterThan", () => min(payload["exclusiveMinimum"], true)),
-    Match.when("effect/schema/isLessThanOrEqualTo", () => max(payload["maximum"], false)),
-    Match.when("effect/schema/isLessThan", () => max(payload["exclusiveMaximum"], true)),
-    Match.when("effect/schema/isBetween", () => {
+  switch (id) {
+    case "effect/schema/isInt":
+      return say("validation.integer.expected", { actualValue: shown })
+    case "effect/schema/isGreaterThanOrEqualTo":
+      return min(payload["minimum"], false)
+    case "effect/schema/isGreaterThan":
+      return min(payload["exclusiveMinimum"], true)
+    case "effect/schema/isLessThanOrEqualTo":
+      return max(payload["maximum"], false)
+    case "effect/schema/isLessThan":
+      return max(payload["exclusiveMaximum"], true)
+    case "effect/schema/isBetween": {
       const below = payload["exclusiveMinimum"] === true
       const above = payload["exclusiveMaximum"] === true
       const minimum = Number(payload["minimum"])
       return Predicate.isNumber(input) && (below ? input <= minimum : input < minimum)
         ? min(payload["minimum"], below)
         : max(payload["maximum"], above)
-    }),
-    Match.orElse(() => undefined)
-  )
+    }
+    default:
+      return undefined
+  }
 }
