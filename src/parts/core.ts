@@ -51,6 +51,8 @@ export interface Plugin<Name extends string, R = never, T = unknown> extends Any
   readonly fills?: (ast: AST.AST, initial: PlainProps["initial"]) => PlainProps["initial"]
   /** Errors that don't come from the schema. */
   readonly issues?: (state: State) => ReadonlyArray<Issue>
+  /** The id of the control of the field at `path`. */
+  readonly idOf?: (path: string) => string
   /** How the state travels from the server's page to the browser. Without it, as plain JSON. */
   readonly codec?: Schema.Codec<State, unknown>
 }
@@ -66,8 +68,10 @@ export interface Any<Has extends string = never> {
   readonly state: State
   readonly issues: ReadonlyArray<Issue>
   readonly tools: Tools
-  /** Makes the parts and the ids of this form. */
+  /** Makes the parts of this form. */
   readonly own: Parts<PlainProps>
+  /** The id of the control of the field at `path`: its label and a link to it name the same. */
+  readonly idOf: (path: string) => string
   readonly "~Has": { readonly [K in Has]: true }
 }
 
@@ -136,6 +140,8 @@ export const make = <const Name extends string, T, E, Has extends string = never
     }
   }
 
+  const named = plugins.find(({ idOf }) => idOf !== undefined)?.idOf
+
   const Form = formWith({
     name,
     props: Schema.Struct({ initial: Schema.optional(Schema.Unknown) }),
@@ -190,6 +196,7 @@ export const make = <const Name extends string, T, E, Has extends string = never
         issues,
         tools,
         own: p,
+        idOf: named ?? ((path) => p.id("field", path)),
         values: state.session.state.draft,
         isDirty: isDirty(state),
         submitted: state.session.state.submitted

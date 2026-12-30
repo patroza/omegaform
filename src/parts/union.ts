@@ -27,7 +27,7 @@ export const union = <T, E, Has extends string, const P extends Path<E>>(
   // SAFETY: `path` holds a union with a `_tag`, so the tag has a path too.
   const own: Field<Tag<E, P>> = field(form, child(path, "_tag") as never) as never
   const issues = form.issues.filter((one) => one.path === path || one.path === own.path)
-  const said = { ...own, id: form.own.id("field", path), issues }
+  const said = { ...own, id: form.idOf(path), issues }
   // SAFETY: the keys of `labels` are the tags, by its type.
   const named: ReadonlyArray<Option<Tag<E, P>>> = Object.entries(labels)
     .map(([value, label]) => ({ value, label })) as never

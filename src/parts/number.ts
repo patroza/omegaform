@@ -1,5 +1,6 @@
 import type { View } from "effect/ui"
 import { parseNumber } from "../core/number.ts"
+import { wired } from "../form/wired.ts"
 import { type Any, write } from "./core.ts"
 import type { Field } from "./field.ts"
 
@@ -12,7 +13,6 @@ type Numeric = Pick<Field<number | null>, "id" | "issues" | "path" | "value">
  */
 export const number = (form: Any, { id, issues, path, value }: Numeric): View.Part<"input", []> =>
   form.own.part("input", (b) =>
-    b.attrs({ id, name: path, type: "text", inputmode: "decimal" })
-      .attr("aria-invalid", issues.length > 0 ? "true" : undefined)
+    b.attrs({ ...wired({ id, issues, path }), type: "text", inputmode: "decimal" })
       .value(value === undefined || value === null ? "" : String(value))
       .on("input", ({ value }) => write(path, value.trim() === "" ? undefined : parseNumber(value) ?? value)))

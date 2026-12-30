@@ -9,6 +9,7 @@ import { make, root } from "../../src/parts/core.ts"
 import { defaults } from "../../src/parts/defaults.ts"
 import { field } from "../../src/parts/field.ts"
 import { frame } from "../../src/parts/frame.ts"
+import { ids } from "../../src/parts/ids.ts"
 import { errors } from "../../src/parts/list.ts"
 import { number } from "../../src/parts/number.ts"
 import { reset } from "../../src/parts/reset.ts"
@@ -172,6 +173,33 @@ layer(Layer.merge(TestHost.layer(), SaveOrder.layer))((it) => {
       yield* play.type(box("Person 2"), "Cy")
       yield* play.expect(box("Person 2")).toHaveValue("Cy")
       yield* play.expect(box("Person 3")).toHaveCount(0)
+    }))
+
+  it.effect("gives a field the id of the page, in its label, its control and the link to it", () =>
+    Effect.gen(function*() {
+      const Named = make("Named", Schema.Struct({ name: Schema.NonEmptyString }), ids((path) => `contact-${path}`))
+      const NamedPage = Html.component({ name: "NamedPage", model: Schema.Null, message: Schema.Never }).make({
+        init: () => null,
+        update: ($) => $.model,
+        view: (h) =>
+          Named.Form(h, {
+            view: ({ form }) => {
+              const name = field(form, "name")
+              return root(form)(h.form).children(
+                frame(h, name, { label: "Name", words: english }, (described) =>
+                  name.control(h.input.attrs({ ...described, "aria-invalid": "true" }))),
+                errors(h, form, { title: "Please check", labels: { name: "Name" }, words: english }),
+                h.button.children("Send")
+              )
+            }
+          })
+      })
+      const play = yield* HtmlPlay.make(NamedPage, {})
+      // An error the page found itself stands, whatever the form finds.
+      yield* play.expect(box("Name")).toHaveAttribute("aria-invalid", "true")
+      yield* play.click(button("Send"))
+      yield* play.expect(box("Name")).toHaveAttribute("id", "contact-name")
+      yield* play.expect(HtmlLocator.role("link", { name: "Name" })).toHaveAttribute("href", "#contact-name")
     }))
 
   it.effect("is drawn on the server, and posts until the code runs", () =>

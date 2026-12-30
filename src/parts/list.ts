@@ -24,7 +24,7 @@ export const errors = <M>(h: Html.H<M>, form: Any, { labels, title, words }: Err
       const text = words(issue)
       const item = h.li.key(`${path} ${text}`)
       if (path === "") return item.children(text)
-      return item.children(h.a.attr("href", `#${form.own.id("field", path)}`).children(labels[path] ?? path), " ", text)
+      return item.children(h.a.attr("href", `#${form.idOf(path)}`).children(labels[path] ?? path), " ", text)
     }))
   )
 }
