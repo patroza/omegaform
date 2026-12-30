@@ -5,4 +5,4 @@ import { restart } from "./reset.ts"
 export { Leaving, type LeavingParts } from "../../ui/leaving.ts"
 
 /** For a form under `Leaving`: people who leave with unsaved changes are asked first. */
-export const leaving = leavingWith<Plain, PlainProps, never>({ restart, asks: () => true })
+export const leaving = leavingWith<Plain, PlainProps, never>({ restart })

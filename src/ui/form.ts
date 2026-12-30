@@ -574,7 +574,6 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     begin: (props) => posted.put({ more: self.begin(props) }, props.from && {}).more,
     again: (before) => posted.put({ more: self.again(before) }, posted.of({ more: before })).more
   })
-  const withTexts: FullPlugin = (self) => ({ ...self, reads: { ...self.reads, ...provided?.reads } })
 
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({
     askBeforeLeaving: Schema.optional(Schema.Boolean),
@@ -598,10 +597,12 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
         refusedBefore<Kept, AnyProps, Report>(({ from: { kept, rejected = [] } = {} }) =>
           kept === undefined ? rejected : rejected.map((error) => ({ ...error, path: onPage(kept, error.path) }))
         ),
-        follow?.plugin ?? identity,
-        leavingWith({ restart: restarted, asks: ({ askBeforeLeaving = true }) => askBeforeLeaving }),
-        withTexts
+        follow?.plugin ?? identity
       ),
+    reads: {
+      ...leavingWith({ restart: restarted, asks: ({ askBeforeLeaving = true }) => askBeforeLeaving }),
+      ...provided?.reads
+    },
     focus: (collected) => FocusErrors.make({ summary: summaryOf(collected) }),
     changed: follow?.changed,
     share,

@@ -1,5 +1,6 @@
 import { Result, Schema, type SchemaAST as AST } from "effect"
-import type { View } from "effect/ui"
+import { identity } from "effect/Function"
+import type { Component, View } from "effect/ui"
 import { FormFocusInvalid } from "effect/ui/kit"
 import { checkWith, fill, type Issue, secretIn, writeIn } from "../../core/plain.ts"
 import {
@@ -45,7 +46,7 @@ export interface Tools {
 export interface Spec<R = never> {
   readonly name: string
   readonly schema: Schema.Codec<any, any>
-  readonly plugins: AnyPlugin<Plain, PlainProps, never, R>
+  readonly plugin?: AnyPlugin<Plain, PlainProps, never, R>
   /** The values the form starts from. */
   readonly fills?: (ast: AST.AST, initial: PlainProps["initial"]) => PlainProps["initial"]
   /** Errors that don't come from the schema. */
@@ -56,8 +57,8 @@ export interface Spec<R = never> {
   readonly messages?: Words
   /** How the state travels from the server's page to the browser. As plain JSON, unless the page has other values. */
   readonly codec: Schema.Codec<State, unknown>
-  /** Whether `Leaving` hears of the form. */
-  readonly isGuarded?: true
+  /** What the form reads from above it. Without it, only whether something there needs a feature the form lacks. */
+  readonly reads?: Component.SharedReads
 }
 
 /** What components inside the form read. */
@@ -91,7 +92,7 @@ const issuesIn = (result: Result.Result<unknown, ReadonlyArray<Issue>>): Readonl
 const pathsOf = (issues: ReadonlyArray<Issue>) => [...new Set(issues.map(({ path }) => path))]
 
 /** The component of a small form. */
-export const make = <R>({ codec, fills, idOf, issues, isGuarded, messages, name, plugins, schema }: Spec<R>) => {
+export const make = <R>({ codec, fills, idOf, issues, messages, name, plugin = identity, reads = around, schema }: Spec<R>) => {
   const { ast } = schema
   const check = checkWith(schema)
   /** What is still wrong at the paths that show an error. */
@@ -102,8 +103,8 @@ export const make = <R>({ codec, fills, idOf, issues, isGuarded, messages, name,
     name,
     props: Schema.Struct({ initial: Schema.optional(Schema.Unknown) }),
     reports: Schema.Never,
-    plugins,
-    reads: around,
+    plugins: plugin,
+    reads,
     focus: () => FormFocusInvalid.make({ ref: Root }),
     reader: {
       codec,
@@ -137,7 +138,7 @@ export const make = <R>({ codec, fills, idOf, issues, isGuarded, messages, name,
       }
     },
     share: (state: State, _, { leaving }: Around): Shared => {
-      if (isGuarded === undefined && leaving !== undefined) {
+      if (reads === around && leaving !== undefined) {
         throw new Error(`OmegaForm ${name}: what is around the form needs the plug-in "leaving". Add \`Form.withLeaving\``)
       }
       const { session: { shown, state: { draft } } } = state

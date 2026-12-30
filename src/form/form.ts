@@ -36,8 +36,7 @@ export const slot = <V extends object>(name: string) => ({
   put: <M extends Pick<Model, "more">>(model: M, value: V | undefined): M => {
     const { [name]: _, ...others } = model.more
     // SAFETY: `of` opens it again, as the same type.
-    const kept: Kept | undefined = value as never
-    return { ...model, more: kept === undefined ? others : { ...others, [name]: kept } }
+    return { ...model, more: value === undefined ? others : { ...others, [name]: value as never } }
   }
 })
 
@@ -96,8 +95,6 @@ export interface Seams<S extends Session, P, Rp, R = never> {
   readonly edited: (model: Model<S>, edit: Edit, around: Around<S, P, Rp>) => Model<S>
   /** Checks the values, and answers `submitted` when they are right. */
   readonly submit: Submit<S, P, Rp, R>
-  /** What the form reads from above it, and tells it. */
-  readonly reads: Component.SharedReads
 }
 
 /** A feature: it takes a form and returns it with one feature more, so `pipe` puts them together. */
@@ -168,8 +165,8 @@ export interface Outfit<Name extends string, S extends Session, P, Rp, Reads, Sh
   readonly reports: Schema.Codec<Rp>
   readonly reader: Reader<S, P, Rp>
   readonly plugins: Plugin<S, P, Rp, R>
-  /** What it reads from above it, whatever its plug-ins are. */
-  readonly reads?: Component.SharedReads | undefined
+  /** What the form reads from above it, and tells it. */
+  readonly reads: Component.SharedReads
   /** Where the focus goes when something is wrong. */
   readonly focus: (collected: ReadonlyArray<Rp>) => Focus
   readonly changed?: ((props: P, previous: P) => Message | undefined) | undefined
@@ -199,21 +196,20 @@ export const formWith = <const Name extends string, S extends Session, P extends
 
   const check: Submit<Session, object, unknown, never> = (model, { collected }) => {
     const { session, value } = reader.submit(model)
-    const next = { ...model, session }
-    return Option.isNone(value)
-      ? { model: next, run: [focus(collected)] }
-      : { model: next, submitted: { value: value.value } }
+    return {
+      model: { ...model, session },
+      ...Option.isNone(value) ? { run: [focus(collected)] } : { submitted: { value: value.value } }
+    }
   }
-  const { again, begin, edited, reads: found, submit } = plugins({
+  const { again, begin, edited, submit } = plugins({
     begin: () => ({}),
     again: () => ({}),
     edited: (model) => model,
-    submit: check,
-    reads: outfit.reads ?? {}
+    submit: check
   })
 
   // SAFETY: only `share` looks at what is read, and it knows the names. Without a plug-in that reads, there are none.
-  const reads: AnyReads = found as never
+  const reads: AnyReads = outfit.reads as never
 
   const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.Unknown } })
 

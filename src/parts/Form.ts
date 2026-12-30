@@ -17,7 +17,7 @@
  * ```
  */
 import { Schema } from "effect"
-import { dual, identity } from "effect/Function"
+import { dual } from "effect/Function"
 import type { Pipeable } from "effect/Pipeable"
 import type { Command, View as UiView } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -81,7 +81,6 @@ export const make = <T, E>(name: string, schema: Schema.Codec<T, E>): Form<T, E>
   fromSpec({
     name,
     schema,
-    plugins: identity,
     // SAFETY: what comes back is what the server's page was given.
     codec: Schema.Unknown as Schema.Codec<never, unknown>
   })
@@ -100,10 +99,8 @@ export const withSave: {
     self: Form<T, E, Has, R>,
     save: (value: T) => Command.Unmatched<A, { readonly errors: ReadonlyArray<Rejection> }, R2, "Effect">
   ): Form<T, E, Has | "Form.withSave", R | R2>
-} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, save: (value: any) => any) => {
-  const saves = saving(save)
-  return fromSpec({ ...spec, plugins: (seams) => saves(spec.plugins(seams)), issues: refusals })
-})
+} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, save: (value: any) => any) =>
+  fromSpec({ ...spec, plugin: saving(save), issues: refusals }))
 
 /**
  * Gives the form the texts of its errors.
@@ -128,7 +125,7 @@ export const withMessages: {
 export const withLeaving = <T, E, Has extends string, R>(
   { [TypeId]: spec }: Form<T, E, Has, R>
 ): Form<T, E, Has | "Form.withLeaving", R> =>
-  fromSpec({ ...spec, plugins: (seams) => leaving(spec.plugins(seams)), isGuarded: true })
+  fromSpec({ ...spec, reads: leaving })
 
 /**
  * The `<form>` element. Every form needs it.
