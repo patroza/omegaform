@@ -34,7 +34,7 @@ export const fieldAt = (form: Any, path: string) => {
       .on("input", change)
       .on("change", change))
   // SAFETY: see `textual`.
-  return { path, value, id, issues, change: (next: unknown) => write(path, next), control: control as Control }
+  return { path, value, id, issues, control: control as Control }
 }
 
 /** One field, for markup of your own. You draw its label and its error: `frame` does both. */
@@ -43,4 +43,4 @@ export const field = <T, E, Has extends string, const P extends Path<E>>(
   path: P
 ): Field<At<E, P>> =>
   // SAFETY: the draft starts from the schema and is written only at its paths, so `path` holds what the schema says.
-  fieldAt(form, path) as never
+  ({ ...fieldAt(form, path), change: (next: At<E, P> | undefined) => write(path, next) }) as never
