@@ -26,7 +26,8 @@ const Order = Schema.Struct({
 })
 type Order = typeof Order.Type
 
-const Emitted = UiSchema.TaggedEnum({ Sent: { value: Schema.Unknown }, Wrote: {} })
+const Emitted = UiSchema.TaggedEnum({ Sent: { value: Schema.Unknown } })
+const Pressed = UiSchema.TaggedEnum({ Wrote: {} })
 
 let calls: Array<Order> = []
 let answer = Deferred.makeUnsafe<number, OmegaForm.Rejected>()
@@ -55,17 +56,15 @@ class SaveOrder extends Command.Service<SaveOrder>()("SaveOrder", {
 
 const pageOf = (form: typeof smallForm) => {
   const OrderForm = form.make("OrderForm", Order, { save: (order) => SaveOrder.make({ order }) })
-  return Html.component({
-    name: "Page",
-    model: Schema.Null,
-    message: Emitted,
-    events: Emitted
-  }).make({
+  // Another component in the form, which writes a field that isn't its own.
+  const Writer = Html.component({ name: "Writer", model: Schema.Null, message: Pressed }).make({
     init: () => null,
-    update: {
-      Sent: ($, { value }) => $.emit(Emitted.Sent({ value })),
-      Wrote: ($) => $.send(OrderForm.Form, OrderForm.write("note", "from outside"))
-    },
+    update: ($) => $.send(OrderForm.Form, OrderForm.write("note", "from outside")),
+    view: (h) => h.button.attr("type", "button").on("click", Pressed.Wrote()).children("Write")
+  })
+  return Html.component({ name: "Page", model: Schema.Null, message: Emitted, events: Emitted }).make({
+    init: () => null,
+    update: ($, message) => $.emit(message),
     view: (h) =>
       h.div(
         OrderForm.Form(h, {
@@ -85,10 +84,10 @@ const pageOf = (form: typeof smallForm) => {
               OrderForm.Errors(h),
               submit(h.button).children("Send"),
               reset(h.button).children("Reset"),
-              OrderForm.Status(h)
+              OrderForm.Status(h),
+              Writer(h)
             )
-        }),
-        h.button.attr("type", "button").on("click", Emitted.Wrote()).children("Write")
+        })
       )
   })
 }
@@ -102,6 +101,14 @@ const summary = HtmlLocator.role("alert")
 const state = Locator.testId("state")
 
 for (const [kind, form] of Object.entries({ small: smallForm, full: fullForm })) {
+  it.live(`a form with the ${kind} setup is drawn on the server with its values`, () =>
+    Effect.gen(function*() {
+      const { html } = yield* HtmlServer.renderToHtml(pageOf(form), {})
+      for (const drawn of ["method=\"post\"", "name=\"name\"", "value=\"Ada\"", "As on the parcel"]) {
+        assert.include(html, drawn)
+      }
+    }).pipe(Effect.provide(SaveOrder.layer)))
+
   layer(Layer.mergeAll(TestHost.layer(), SaveOrder.layer), { buildPerTest: true })(`a form with the ${kind} setup`, (it) => {
     const open = Effect.suspend(() => {
       calls = []
@@ -179,14 +186,6 @@ for (const [kind, form] of Object.entries({ small: smallForm, full: fullForm }))
         yield* play.expect(name).toHaveAttribute("aria-invalid", false)
         yield* play.expect(state).toHaveText("false undefined false false Ada")
       }))
-
-    it.live("is drawn on the server with its values", () =>
-      Effect.gen(function*() {
-        const { html } = yield* HtmlServer.renderToHtml(pageOf(form), {})
-        for (const drawn of ["method=\"post\"", "name=\"name\"", "value=\"Ada\"", "As on the parcel"]) {
-          assert.include(html, drawn)
-        }
-      }).pipe(Effect.provide(SaveOrder.layer)))
 
     it.effect("takes a value written from outside", () =>
       Effect.gen(function*() {

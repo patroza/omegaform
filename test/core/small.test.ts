@@ -37,7 +37,10 @@ const Everyday = Schema.Struct({
   extra: Schema.optionalKey(Schema.Struct({ street: Text, door: Schema.String }))
 })
 
-const schemas = { Everyday, "a secret in a union": Schema.Struct({ pin: Schema.NullOr(Schema.RedactedFromValue(Text)) }) }
+const schemas: Readonly<Record<string, Schema.Top>> = {
+  Everyday,
+  "a secret in a union": Schema.Struct({ pin: Schema.NullOr(Schema.RedactedFromValue(Text)) })
+}
 
 const edits: ReadonlyArray<readonly [path: string, value: unknown]> = [
   ["name", "A"],
@@ -80,8 +83,8 @@ const edits: ReadonlyArray<readonly [path: string, value: unknown]> = [
 const keys: Trans = (key, params) => params === undefined ? key : `${key} ${JSON.stringify(params)}`
 
 /** The errors in a set order: a form shows them by field. */
-const errorsOf = <T, E>(engine: Engine, schema: Schema.Codec<T, E>, draft: unknown, trans?: Trans) => {
-  const result = engine.issuesFor(schema, engine.describe(schema, "Test"))(draft)
+const errorsOf = (engine: Engine, schema: Schema.Top, draft: unknown, trans?: Trans) => {
+  const result = engine.issuesFor(schema as Schema.Codec<unknown>, engine.describe(schema, "Test"))(draft)
   return Result.isFailure(result)
     ? result.failure.map((issue) => engine.format(issue, trans)).sort((a, b) => a.path.localeCompare(b.path))
     : []
