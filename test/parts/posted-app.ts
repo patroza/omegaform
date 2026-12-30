@@ -18,10 +18,12 @@ const scripts = {
   "/script.js": `import * as Enhance from "${here}../../src/parts/Enhance.ts"; Enhance.start()`,
   "/hydrated.js": `
 import * as Enhance from "${here}../../src/parts/Enhance.ts"
+import { Effect, Layer } from "effect"
 import { HtmlHydrate } from "effect/ui/html"
 import { ContactPage } from "${here}posted-page.ts"
 Enhance.start()
-HtmlHydrate.hydrate(ContactPage, {}, document.getElementById("app"))`
+const read = (id) => document.getElementById(id)
+Effect.runFork(Layer.launch(HtmlHydrate.hydrate(ContactPage, {}, read("app"), JSON.parse(read("state").textContent))))`
 }
 
 const bundle = async (code: string) => {

@@ -54,11 +54,18 @@ export const make = <S extends { readonly Type: unknown; readonly Encoded: unkno
     parts: (p, values) => {
       const errors = p.props.answer?.errors ?? []
       const root = p.part("form", (b) => b.attrs({ novalidate: "", "data-omega-posted": "" }))
+      const first = errors.find(({ path }) => path !== "")?.path ?? null
+      /** Without a script the browser itself moves the focus to the first error. */
+      const focused = <B extends Html.VoidElement<Message>>(wire: (b: B) => Html.VoidElement<Message>) =>
+        (b: B) => {
+          const control = wire(b)
+          return control.elementAttrs["name"] === first ? control.attr("autofocus", "") : control
+        }
       const form: Partial<Any> = {
         // SAFETY: a form that the browser doesn't save has no state besides its values.
         state: { more: {} } as never,
         // SAFETY: the only `<form>` a form draws is its root.
-        own: { ...p, part: (tag: never, wire: never) => tag === "form" ? root : p.part(tag, wire) } as never,
+        own: { ...p, part: (tag: never, wire: never) => tag === "form" ? root : p.part(tag, focused(wire) as never) } as never,
         issues: errors,
         messages: (issue) => "message" in issue ? issue.message : "",
         idOf: (path) => p.id("field", path),
