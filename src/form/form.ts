@@ -14,21 +14,30 @@ export interface Session {
   }
 }
 
+declare const closed: unique symbol
+
+/** What a plug-in keeps, closed to everyone else: only its `slot` opens it. */
+export interface Kept {
+  readonly [closed]: true
+}
+
 export interface Model<S extends Session = Session> {
   readonly session: S
   /** How often the form started again. */
   readonly starts: number
   /** What the plug-ins keep, by name: see `slot`. */
-  readonly more: Readonly<Record<string, object>>
+  readonly more: Readonly<Record<string, Kept>>
 }
 
 /** Where a plug-in keeps its own state. `undefined` until it has any. */
-export const slot = <Kept extends object>(name: string) => ({
+export const slot = <V extends object>(name: string) => ({
   name,
   // SAFETY: only this slot writes under its name.
-  of: ({ more }: Pick<Model, "more">) => more[name] as Kept | undefined,
-  put: <M extends Pick<Model, "more">>(model: M, kept: Kept | undefined): M => {
+  of: ({ more }: Pick<Model, "more">): V | undefined => more[name] as never,
+  put: <M extends Pick<Model, "more">>(model: M, value: V | undefined): M => {
     const { [name]: _, ...others } = model.more
+    // SAFETY: `of` opens it again, as the same type.
+    const kept: Kept | undefined = value as never
     return { ...model, more: kept === undefined ? others : { ...others, [name]: kept } }
   }
 })
@@ -179,7 +188,8 @@ export const formWith = <const Name extends string, S extends Session, P extends
 
   const more = ({ props }: Pick<Seen, "props">, before?: Model["more"]): Model["more"] =>
     Object.fromEntries(plugins.flatMap(({ begin, name }) => {
-      const kept = begin?.(props, before)
+      // SAFETY: it goes under the name of the plug-in, where only its slot opens it.
+      const kept: Kept | undefined = begin?.(props, before) as never
       return kept === undefined ? [] : [[name, kept]]
     }))
 
