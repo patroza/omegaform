@@ -7,24 +7,11 @@ import {
   type FieldMeta,
   isDeclared,
   lengthsOf,
-  lookup,
   type Node,
   refusesEmpty
 } from "./meta.ts"
-import {
-  type CheckText,
-  type English,
-  englishText,
-  formatWith,
-  type IssueText,
-  lengthText,
-  say,
-  type Translation,
-  translationIn,
-  type ValidationIssue,
-  written
-} from "./messages.ts"
-import { around, child, contains, get, has, remove, set } from "./path.ts"
+import { type CheckText, type English, type IssueText, type ValidationIssue, wordsOf } from "./messages.ts"
+import { around, child, contains, get, has, segments } from "./path.ts"
 import type { FormState } from "./state.ts"
 
 type Leaf = Omit<Extract<FieldMeta, { readonly type: "unknown" }>, "type">
@@ -41,6 +28,15 @@ export interface Knows {
   readonly check?: CheckText
   /** What to say about a value of another type. */
   readonly expected?: (input: unknown) => IssueText
+}
+
+/** The field at `path`: a small form has only structs around it. */
+export const lookup = (root: Node, path: string): Node | undefined => {
+  let node: Node | undefined = root
+  for (const key of segments(path)) {
+    node = node?.type === "struct" && Object.hasOwn(node.fields, key) ? node.fields[key] : undefined
+  }
+  return node
 }
 
 const absent: unique symbol = Symbol("absent")
@@ -69,7 +65,7 @@ const endsOf = (declared: AST.AST): ReadonlyArray<End> => {
       secret: before.secret || isDeclared(ast, "effect/schema/Redacted")
     }
     if (ast.encoding !== undefined) return go(ast.encoding[ast.encoding.length - 1]!.to, seen)
-    return AST.isUnion(ast)
+    return Predicate.isTagged(ast, "Union")
       ? ast.types.flatMap((type) => go(type, { ...seen, codec: type }))
       : [{ ...seen, ast }]
   }
@@ -82,19 +78,19 @@ const parts = {
   email: "`email: OmegaForm.part.email`",
   list: "`rows: OmegaForm.part.rows` or `checkboxes: OmegaForm.part.checkboxes`",
   number: "`number: OmegaForm.part.number`",
-  other: "`shapes: OmegaForm.part.shapes`"
+  other: "`shapes: OmegaForm.part.shapes`",
+  texts: "`texts: OmegaForm.part.texts`"
 }
 
-const isNullish = ({ ast }: End) => AST.isNull(ast) || AST.isUndefined(ast)
+const isNullish = ({ ast }: End) => Predicate.isTagged(ast, "Null") || Predicate.isTagged(ast, "Undefined")
 
-const describeWith = (known: ReadonlyArray<Knows>): Engine["describe"] => (schema, name, inputs) => {
+const describeWith = (known: ReadonlyArray<Knows>, isWorded: boolean): Engine["describe"] => (schema, name, inputs) => {
   const refuse = (path: string, part: keyof typeof parts): never => {
-    const where = path === "" ? "the schema" : `"${path}"`
-    throw new Error(`OmegaForm ${name}: ${where} needs a part this form doesn't name: ${parts[part]}`)
+    return lacks(name, path === "" ? "the schema" : `"${path}"`, parts[part])
   }
   const read = (one: End, base: Omit<Leaf, "secret">, path: string, literals?: ReadonlyArray<AST.LiteralValue>): Node => {
     const { ast, codec, date, format, secret } = one
-    if (literals === undefined && AST.isObjects(ast) && ast.indexSignatures.length === 0 && !secret) {
+    if (literals === undefined && Predicate.isTagged(ast, "Objects") && ast.indexSignatures.length === 0 && !secret) {
       const fields = ast.propertySignatures.map(({ name, type }) => {
         const key = String(name)
         return [key, describe(type, child(path, key))] as const
@@ -103,31 +99,31 @@ const describeWith = (known: ReadonlyArray<Knows>): Engine["describe"] => (schem
     }
     const leaf: Leaf = { ...base, secret: secret ? { wrapped: false, label: undefined } : undefined }
     if (date) return refuse(path, "date")
-    if (AST.isString(ast)) {
+    if (Predicate.isTagged(ast, "String")) {
       // Nothing in the type of the field says it, so only `make` can.
       if (format === "email" && inputs !== undefined && !Object.hasOwn(inputs, "email")) return refuse(path, "email")
       const length = lengthsOf(ast)
       const required = base.required && (refusesEmpty(codec, "") ?? (length.minLength ?? 0) > 0)
       return { ...leaf, type: "string", required, ...length, ...defined({ format }) }
     }
-    if (AST.isBoolean(ast)) return { ...leaf, type: "boolean" }
+    if (Predicate.isTagged(ast, "Boolean")) return { ...leaf, type: "boolean" }
     // A message about a number shows what people typed, which a secret must not.
     for (const { read } of secret ? [] : known) {
       const found = read(ast, leaf, literals)
       if (found !== undefined) return found
     }
     if (literals !== undefined) return refuse(path, "choice")
-    return refuse(path, secret ? "other" : AST.isNumber(ast) ? "number" : AST.isArrays(ast) ? "list" : "other")
+    return refuse(path, secret ? "other" : Predicate.isTagged(ast, "Number") ? "number" : Predicate.isTagged(ast, "Arrays") ? "list" : "other")
   }
   const describe = (declared: AST.AST, path: string): Node => {
     const ends = endsOf(declared)
     const members = ends.filter((end) => !isNullish(end))
     const [first] = members
     if (first === undefined) return refuse(path, "other")
-    const nullable = ends.some(({ ast }) => AST.isUndefined(ast))
+    const nullable = ends.some(({ ast }) => Predicate.isTagged(ast, "Undefined"))
       ? "undefined"
       : members.length < ends.length ? "null" : false
-    const optionalKey = AST.isOptional(encodedEnd(declared))
+    const optionalKey = encodedEnd(declared).context?.isOptional === true
     const base = {
       ast: declared,
       optionalKey,
@@ -135,11 +131,22 @@ const describeWith = (known: ReadonlyArray<Knows>): Engine["describe"] => (schem
       required: !optionalKey && nullable === false,
       title: members.every(({ title }) => title === first.title) ? first.title : undefined
     } as const
-    const literals = members.flatMap(({ ast }) => AST.isLiteral(ast) ? [ast.literal] : [])
-    if (literals.length === members.length) return read(first, base, path, literals)
-    return members.length === 1 ? read(first, base, path) : refuse(path, "other")
+    const literals = members.flatMap(({ ast }) => Predicate.isTagged(ast, "Literal") ? [ast.literal] : [])
+    if (literals.length < members.length && members.length > 1) return refuse(path, "other")
+    const node = read(first, base, path, literals.length === members.length ? literals : undefined)
+    return !isWorded && node.type !== "struct" && isWordless(declared, node) ? refuse(path, "texts") : node
   }
   return describe(schema.ast, "")
+}
+
+/** Writes a value, or takes its key out, and makes the structs around it. */
+const put = (held: unknown, [key, ...rest]: ReadonlyArray<string>, value: unknown): unknown => {
+  if (key === undefined) return value
+  const fields = Predicate.isObject(held) ? held : {}
+  const next = put(get(fields, key), rest, value)
+  return next === absent
+    ? Object.fromEntries(Object.entries(fields).filter(([name]) => name !== key))
+    : { ...fields, [key]: next }
 }
 
 const emptyByType = (node: Node): unknown => node.type === "string" ? "" : node.type === "boolean" ? false : absent
@@ -190,75 +197,84 @@ const change: Engine["change"] = (root, state, path, given) => {
   const node = lookup(root, path)
   const value = isEmpty(node, given) ? emptied(node) : fill(node, given)
   if (value === absent ? !has(draft, path) : has(draft, path) && Equal.equals(get(draft, path), value)) return state
-  const next = value === absent ? remove(draft, path) : set(draft, path, value)
+  const next = put(draft, segments(path), value)
   // A struct the write brought into being gets its other fields too.
   const made = around(path).slice(0, -1).find((outer) => !Predicate.isObject(get(draft, outer)))
   return {
     ...state,
-    draft: made === undefined ? next : set(next, made, fill(lookup(root, made), get(next, made))),
+    draft: made === undefined ? next : put(next, segments(made), fill(lookup(root, made), get(next, made))),
     edited: [...state.edited.filter((name) => !contains(path, name)), path]
   }
 }
 
 const decodeOptions: AST.ParseOptions = { errors: "all", reportInput: true }
 
-const issuesWith = (known: ReadonlyArray<Knows>): Engine["issuesFor"] => (schema, root) => {
-  const leafText = (issue: SchemaIssue.Leaf, path: string): IssueText => {
-    if (Predicate.isTagged(issue, "MissingKey")) return say("validation.empty")
-    if (Predicate.isTagged(issue, "InvalidType")) {
-      const { ast, input } = issue
-      if (input === undefined || AST.isString(ast)) return say("validation.empty")
-      if (AST.isBoolean(ast)) return say("validation.not_a_valid", { type: "boolean" })
-      if (AST.isNumber(ast)) return expected(input)
-    }
-    const node = Predicate.isTagged(issue, "InvalidValue") ? lookup(root, path) : undefined
-    return say(node?.type === "string" && node.format === "email" ? "validation.email.invalid" : "validation.not_a_valid")
-  }
-  const expected = (input: unknown) =>
-    known.find((one) => one.expected !== undefined)?.expected?.(input) ?? say("validation.not_a_valid")
-  const checked: CheckText = (issue) =>
-    known.reduce<IssueText | undefined>((found, { check }) => found ?? check?.(issue), lengthText(issue))
-  const collect = (
-    issue: SchemaIssue.Issue,
-    path: string,
-    override: IssueText | undefined,
-    translation: Translation
-  ): ReadonlyArray<ValidationIssue> => {
-    const text = override ?? written(issue, translation)
-    if (Predicate.isTagged(issue, "Pointer")) {
-      return collect(issue.issue, issue.path.map(String).reduce(child, path), text, translation)
-    }
-    if (Predicate.isTagged(issue, "Encoding")) return collect(issue.issue, path, text, {})
-    if (Predicate.isTagged(issue, "Composite")) {
-      return issue.issues.flatMap((inner) => collect(inner, path, text, translation))
-    }
-    if (Predicate.isTagged(issue, "Filter")) {
-      return collect(issue.issue, path, text ?? checked(issue), translationIn(issue.filter.annotations))
-    }
-    if (text !== undefined) return [{ path, ...text }]
-    if (!Predicate.isTagged(issue, "AnyOf")) return [{ path, ...leafText(issue, path) }]
-    const { types } = issue.ast
-    if (types.every(AST.isLiteral)) {
-      const message = types.map(({ literal }) => literal).join(", ")
-      return [{ path, ...say("validation.not_a_valid", { type: "select", message }) }]
-    }
-    if (issue.issues.length > 0) return issue.issues.flatMap((inner) => collect(inner, path, undefined, translation))
-    const isNumber = lookup(root, path)?.type === "number"
-    return [{ path, ...(isNumber ? expected(issue.input) : say("validation.not_a_valid")) }]
-  }
-  const decode = Schema.decodeUnknownResult(schema)
-  return (draft) =>
-    Result.mapError(decode(draft, decodeOptions), ({ issue }) => collect(issue, "", undefined, {}))
+/** Where the words of the errors come from. */
+export interface Words {
+  readonly collect: (root: Node) => (issue: SchemaIssue.Issue) => ReadonlyArray<ValidationIssue>
+  readonly format: Engine["format"]
 }
 
+/** Stops a form that needs a part it doesn't name. */
+export const lacks = (name: string, where: string, part: string): never => {
+  throw new Error(`OmegaForm ${name}: ${where} needs a part this form doesn't name: ${part}`)
+}
+
+/** Only the words of the schema. An error without any stops the form, because nobody would learn what is wrong. */
+const schemaWords = (name: string): Words => {
+  const collect = (issue: SchemaIssue.Issue, path: string, outer?: string): ReadonlyArray<ValidationIssue> => {
+    const message = outer ?? wordsOf(issue)
+    if (Predicate.isTagged(issue, "Pointer")) {
+      return collect(issue.issue, issue.path.map(String).reduce(child, path), message)
+    }
+    if (Predicate.isTagged(issue, "Composite")) return issue.issues.flatMap((inner) => collect(inner, path, message))
+    if (Predicate.isTagged(issue, "Encoding") || Predicate.isTagged(issue, "Filter")) {
+      return collect(issue.issue, path, message)
+    }
+    return [{ path, message: message ?? lacks(name, `an error of ${path === "" ? "the schema" : `"${path}"`}`, parts.texts) }]
+  }
+  return {
+    collect: () => (issue) => collect(issue, ""),
+    // What it collects has a message.
+    format: (issue) => ({ path: issue.path, message: "message" in issue ? issue.message : "" })
+  }
+}
+
+const saysItself = (check: AST.Check<never>): boolean =>
+  Predicate.isString(check.annotations?.["message"])
+  || (Predicate.isTagged(check, "FilterGroup") && check.checks.every(saysItself))
+
+/** Whether the schema has words for every check of a field, on each side of its encoding. */
+const hasWords = (ast: AST.AST): boolean =>
+  (ast.checks ?? []).every(saysItself)
+  && (ast.encoding ?? []).every(({ to }) => hasWords(to))
+  && (!Predicate.isTagged(ast, "Union") || ast.types.every(hasWords))
+
+/** A field can also be left without a value, and a number can be typed wrong. */
+const isWordless = (declared: AST.AST, node: Node): boolean =>
+  !hasWords(declared)
+  || (node.type === "select" && node.required && annotation("messageMissingKey")(declared) === undefined)
+  || (node.type === "number"
+    && (annotation("message")(declared) === undefined
+      || (node.required && annotation("messageMissingKey")(declared) === undefined)))
+
 /** Reads text, booleans and structs of them, and what `known` adds. Anything else is refused by name in `make`. */
-export const smallEngine = (known: ReadonlyArray<Knows>): Engine => ({
-  describe: describeWith(known),
+export const smallEngine = (name: string, known: ReadonlyArray<Knows>, words?: Words): Engine => {
+  const given = words ?? schemaWords(name)
+  return {
+  lookup,
+  at: (_state, path) => path,
+  describe: describeWith(known, words !== undefined),
   init,
   change,
   reset: ({ baseline }) => startFrom(baseline),
-  issuesFor: issuesWith(known),
+  decoder: (schema, root) => {
+    const collect = given.collect(root)
+    const decode = Schema.decodeUnknownResult(schema)
+    const check = (draft: unknown) => Result.mapError(decode(draft, decodeOptions), ({ issue }) => collect(issue))
+    return { check, take: check, forget: () => {} }
+  },
   values: (draft) => draft,
-  format: formatWith(Object.assign({}, englishText, ...known.map(({ english }) => english)))
-})
-
+  format: given.format
+  }
+}

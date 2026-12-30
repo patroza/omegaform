@@ -100,12 +100,17 @@ const messageKey = (issue: SchemaIssue.Issue) => {
   return Predicate.isTagged(issue, "UnexpectedKey") ? "messageUnexpectedKey" : "message"
 }
 
+/** The words the schema has for what failed. */
+export const wordsOf = (issue: SchemaIssue.Issue): string | undefined => {
+  const message = annotationsOf(issue)?.[messageKey(issue)]
+  return Predicate.isString(message) ? message : undefined
+}
+
 /** A message the schema writes on the part that failed, the way Effect's own formatter finds it. */
 export const written = (issue: SchemaIssue.Issue, translation: Translation): WrittenText | undefined => {
-  const annotations = annotationsOf(issue)
-  const message = annotations?.[messageKey(issue)]
-  if (!Predicate.isString(message)) return undefined
-  const own = translationIn(annotations)
+  const message = wordsOf(issue)
+  if (message === undefined) return undefined
+  const own = translationIn(annotationsOf(issue))
   // The text a filter returns is on the issue inside, and its `key` on the filter.
   return { message, ...(Predicate.isTagged(issue, "InvalidValue") && own.key === undefined ? translation : own) }
 }

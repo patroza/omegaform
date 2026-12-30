@@ -27,13 +27,16 @@ export interface Session<E extends { readonly path: string } = FieldError> {
  * A session goes from the server to the browser with the page, so the form goes on from the elements and the text
  * already there. One with a value JSON can't say doesn't: the browser then draws the form from the start.
  */
-export const sessionSchema = <E extends { readonly path: string } = FieldError>() => {
-  const isSession = (value: unknown): value is Session<E> =>
+export const sessionSchema = <
+  E extends { readonly path: string } = FieldError,
+  S extends Session<E> = Session<E>
+>() => {
+  const isSession = (value: unknown): value is S =>
     Predicate.isObject(value) && "state" in value && "shown" in value
   const forbid = (message: string) => Effect.fail(new SchemaIssue.Forbidden({ message }))
   return Schema.declare(isSession, {
     toCodecJson: () =>
-      Schema.link<Session<E>>()(
+      Schema.link<S>()(
         Schema.Json,
         SchemaTransformation.transformEffect({
           decode: (json) => {
@@ -101,35 +104,37 @@ export const startSession = <E extends { readonly path: string } = FieldError>(
 const shownPaths = <E extends { readonly path: string }>({ shown }: Session<E>): ReadonlySet<string> =>
   new Set(shown.map(({ path }) => path))
 
-const recheck = <E extends { readonly path: string }>(
+const recheck = <E extends { readonly path: string }, S extends Session<E>>(
   decoder: Decoder<unknown, E>,
-  session: Session<E>,
+  session: S,
   shows: (path: string) => boolean
-): Session<E> =>
+): S =>
   Result.match(decoder.check(session.state.draft), {
     onSuccess: () => ({ ...session, shown: [], isValid: true }),
     onFailure: (errors) => ({ ...session, shown: errors.filter(({ path }) => shows(path)), isValid: false })
   })
 
+/** Which errors stay on show after an edit, by the paths of those on show before it. */
+export type Shows = (paths: ReadonlySet<string>) => (path: string) => boolean
+
+const same: Shows = (paths) => (path) => paths.has(path)
+
 /** One control for a whole list shows the errors of its items, wherever they moved. */
-const inControl = (paths: ReadonlySet<string>, field: string) => {
+export const inControl = (field: string): Shows => (paths) => {
   const own = [...paths].some((path) => contains(field, path))
   return (path: string) => paths.has(path) || (own && contains(field, path))
 }
 
-/** The session after an edit at `path` gave `state`. */
-export const withEdit = <E extends { readonly path: string }>(
+/** The session after an edit gave `state`. */
+export const withEdit = <E extends { readonly path: string }, S extends Session<E>>(
   decoder: Decoder<unknown, E>,
-  session: Session<E>,
+  session: S,
   state: FormState,
-  path: string,
-  isControl: boolean
-): Session<E> => {
+  shows: Shows = same
+): S => {
   if (state === session.state) return session
-  const next: Session<E> = { ...session, state, isValid: undefined }
-  if (session.shown.length === 0) return next
-  const paths = shownPaths(session)
-  return recheck(decoder, next, isControl ? inControl(paths, path) : (shown) => paths.has(shown))
+  const next: S = { ...session, state, isValid: undefined }
+  return session.shown.length === 0 ? next : recheck(decoder, next, shows(shownPaths(session)))
 }
 
 // One of the errors on show may depend on another field. New ones wait for a submit.
@@ -141,9 +146,8 @@ export const changeField = <E extends { readonly path: string }>(
   value: unknown,
   /** Whether one control draws all of `path`. Otherwise its fields show their own errors. */
   isControl: boolean
-): Session<E> => {
-  return withEdit(decoder, session, change(root, session.state, path, value), path, isControl)
-}
+): Session<E> =>
+  withEdit(decoder, session, change(root, session.state, path, value), isControl ? inControl(path) : same)
 
 // Fields that come with a new row or struct show their errors only on submit.
 const keepingShown = <E extends { readonly path: string }>(
@@ -186,22 +190,22 @@ const isTouched = ({ edited }: FormState, path: string): boolean => {
   return edited.includes(path) || (keys.at(-1) === "_tag" && edited.includes(keys.slice(0, -1).join(".")))
 }
 
-export const leaveField = <E extends { readonly path: string }>(
+export const leaveField = <E extends { readonly path: string }, S extends Session<E>>(
   decoder: Decoder<unknown, E>,
-  session: Session<E>,
+  session: S,
   path: string
-): Session<E> => {
+): S => {
   if (!isTouched(session.state, path)) return session
   const paths = shownPaths(session)
   return recheck(decoder, session, (shown) => paths.has(shown) || contains(path, shown))
 }
 
 // A submit that is stopped keeps `edited`: the server's errors on those fields are still out of date.
-export const trySubmit = <T, E extends { readonly path: string }>(
+export const trySubmit = <T, E extends { readonly path: string }, S extends Session<E>>(
   decoder: Decoder<T, E>,
-  session: Session<E>,
+  session: S & Session<E>,
   stopped = false
-): { readonly session: Session<E>; readonly value: Option.Option<T> } => {
+): { readonly session: S; readonly value: Option.Option<T> } => {
   const stop = (shown: ReadonlyArray<E>) => ({
     session: { ...session, state: { ...session.state, submitted: true }, shown, isValid: false },
     value: Option.none()
@@ -211,7 +215,10 @@ export const trySubmit = <T, E extends { readonly path: string }>(
     onSuccess: (value) =>
       stopped
         ? stop([])
-        : { session: { state: submit(session.state), shown: [], isValid: true }, value: Option.some(value) },
+        : {
+            session: { ...session, state: submit(session.state), shown: [], isValid: true },
+            value: Option.some(value)
+          },
     onFailure: stop
   })
 }

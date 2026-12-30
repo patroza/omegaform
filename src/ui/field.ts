@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import type { Engine } from "../core/engine.ts"
 import { fieldLabel } from "../core/label.ts"
 import { lookup, type Node } from "../core/meta.ts"
 import { get, segments } from "../core/path.ts"
@@ -73,7 +74,11 @@ export const messagesByPath = (errors: ReadonlyArray<FieldError>): ReadonlyMap<s
 
 export type ReadField = (form: Shared, path: string, overrides?: FieldOverrides) => FieldView
 
-export const fieldReaderFor = (root: Node, { i18nNamespace }: Pick<Texts, "i18nNamespace">): ReadField =>
+export const readerWith = (
+  root: Node,
+  { lookup, rowNumbers }: Pick<Engine, "lookup" | "rowNumbers">,
+  { i18nNamespace }: Pick<Texts, "i18nNamespace">
+): ReadField =>
   (form, path, overrides) => {
     const { draft } = form.state
     const node = lookup(root, path, draft)
@@ -81,11 +86,14 @@ export const fieldReaderFor = (root: Node, { i18nNamespace }: Pick<Texts, "i18nN
       node,
       value: get(draft, path),
       label: fieldLabel({ path, node, label: overrides?.label, trans: form.trans, i18nNamespace }),
-      row: () => rowNumbers(root, draft, path),
+      row: () => rowNumbers?.(root, draft, path) ?? "",
       required: overrides?.required ?? node?.required === true,
       errors: form.messages.get(path) ?? []
     }
   }
+
+export const fieldReaderFor = (root: Node, texts: Pick<Texts, "i18nNamespace">): ReadField =>
+  readerWith(root, { lookup, rowNumbers }, texts)
 
 /** Saving sets `disabled` in `attrs` too. */
 export const isLocked = (attrs: Attrs): boolean => attrs.disabled !== undefined || attrs.readonly !== undefined
