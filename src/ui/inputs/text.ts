@@ -20,9 +20,16 @@ const inputOf = (type: string, attributes: Attrs) =>
     )
   )
 
-const stringInput = inputOf("text", typing)
+// One constant each, so that a small form brings only the ones it names.
+export const stringInput = inputOf("text", typing)
+export const emailInput = inputOf("email", { ...typing, autocomplete: "email" })
+export const passwordInput = inputOf("password", typing)
+export const telInput = inputOf("tel", { ...typing, autocomplete: "tel" })
+export const urlInput = inputOf("url", { ...typing, autocomplete: "url" })
+export const searchInput = inputOf("search", typing)
+export const colorInput = inputOf("color", { size: undefined })
 
-const textarea = renderer<string>((h, field) =>
+export const textareaInput = renderer<string>((h, field) =>
   field.wrap(
     field.control(h.textarea.attrs({ ...marked(field.classes, "input"), ...typing }))
       .value(textOf(field))
@@ -35,12 +42,12 @@ export type TextKind = "string" | "email" | "password" | "textarea" | "tel" | "u
 
 export const textInputs: Pick<Builtins, TextKind> = {
   string: stringInput,
-  email: inputOf("email", { ...typing, autocomplete: "email" }),
-  password: inputOf("password", typing),
-  textarea,
-  tel: inputOf("tel", { ...typing, autocomplete: "tel" }),
-  url: inputOf("url", { ...typing, autocomplete: "url" }),
-  search: inputOf("search", typing),
-  color: inputOf("color", { size: undefined }),
+  email: emailInput,
+  password: passwordInput,
+  textarea: textareaInput,
+  tel: telInput,
+  url: urlInput,
+  search: searchInput,
+  color: colorInput,
   unknown: stringInput
 }

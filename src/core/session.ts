@@ -24,24 +24,22 @@ export interface Session<E extends { readonly path: string } = FieldError> {
 }
 
 /**
- * A session goes from the server to the browser with the page, so the form goes on from the elements and the text
- * already there. One with a value JSON can't say doesn't: the browser then draws the form from the start.
+ * The state of a form goes from the server to the browser with the page, so the form goes on from the elements and the
+ * text already there. One with a value JSON can't say doesn't: the browser then draws the form from the start.
  */
-export const sessionSchema = <E extends { readonly path: string } = FieldError>() => {
-  const isSession = (value: unknown): value is Session<E> =>
-    Predicate.isObject(value) && "state" in value && "shown" in value
+export const travelling = <S>(isState: (value: unknown) => value is S, refusal: string): Schema.Codec<S, unknown> => {
   const forbid = (message: string) => Effect.fail(new SchemaIssue.Forbidden({ message }))
-  return Schema.declare(isSession, {
+  return Schema.declare(isState, {
     toCodecJson: () =>
-      Schema.link<Session<E>>()(
+      Schema.link<S>()(
         Schema.Json,
         SchemaTransformation.transformEffect({
           decode: (json) => {
-            const session = fromJson(json)
-            return isSession(session) ? Effect.succeed(session) : forbid("not the state of a form")
+            const state = fromJson(json)
+            return isState(state) ? Effect.succeed(state) : forbid(refusal)
           },
-          encode: (session) =>
-            Option.match(toJson(session), {
+          encode: (state) =>
+            Option.match(toJson(state), {
               onNone: () => forbid("the form holds a value JSON can't say, such as a file"),
               onSome: (json) => Effect.succeed(json)
             })
@@ -49,6 +47,12 @@ export const sessionSchema = <E extends { readonly path: string } = FieldError>(
       )
   })
 }
+
+export const sessionSchema = <E extends { readonly path: string } = FieldError>() =>
+  travelling(
+    (value: unknown): value is Session<E> => Predicate.isObject(value) && "state" in value && "shown" in value,
+    "not the state of a form"
+  )
 
 export const Session = sessionSchema()
 

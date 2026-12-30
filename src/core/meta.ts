@@ -134,7 +134,7 @@ const labelOf = (ast: AST.AST): string | undefined => {
 
 // What is written on the key describes this field, so it wins over what is written on the value.
 // SAFETY: the keys read are `title` and `format`, which Schema's annotations declare as strings.
-const annotation = (key: string) => (ast: AST.AST): string | undefined =>
+export const annotation = (key: string) => (ast: AST.AST): string | undefined =>
   (ast.context?.annotations as Readonly<Record<string, string>> | undefined)?.[key] ?? AST.resolveAt<string>(key)(ast)
 
 /** Whether the text of a date goes through a decoding step as it is. */
@@ -237,7 +237,7 @@ const membersOf = (union: AST.Union, around: Source): ReadonlyArray<Source> =>
   })
 
 // SAFETY: the entries are the ones of `fields` without those that are `undefined`, which is the type returned.
-const defined = <A extends object>(fields: A): { [K in keyof A]?: Exclude<A[K], undefined> } =>
+export const defined = <A extends object>(fields: A): { [K in keyof A]?: Exclude<A[K], undefined> } =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as never
 
 export const filterMeta = (filter: AST.Filter<never>) => {
@@ -246,51 +246,46 @@ export const filterMeta = (filter: AST.Filter<never>) => {
   return { id: known?.id, payload }
 }
 
-type Bound = "minLength" | "maxLength" | "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum"
+type Bound = "minimum" | "maximum" | "exclusiveMinimum" | "exclusiveMaximum"
 type Limits = Partial<Readonly<Record<Bound, unknown>>> & { readonly integer?: boolean }
 
 const filterLimits = (filter: AST.Filter<never>): Limits => {
   const { id, payload } = filterMeta(filter)
-  return Match.value(id).pipe(
-    Match.when("effect/schema/isInt", () => ({ integer: true })),
-    Match.when("effect/schema/isMinLength", () => ({ minLength: payload["minLength"] })),
-    Match.when("effect/schema/isMaxLength", () => ({ maxLength: payload["maxLength"] })),
-    Match.when("effect/schema/isBetweenLength", () => ({ minLength: payload["minimum"], maxLength: payload["maximum"] })),
-    Match.when("effect/schema/isGreaterThanOrEqualTo", () => ({ minimum: payload["minimum"] })),
-    Match.when("effect/schema/isLessThanOrEqualTo", () => ({ maximum: payload["maximum"] })),
-    Match.when("effect/schema/isGreaterThan", () => ({ exclusiveMinimum: payload["exclusiveMinimum"] })),
-    Match.when("effect/schema/isLessThan", () => ({ exclusiveMaximum: payload["exclusiveMaximum"] })),
-    Match.when("effect/schema/isBetween", () => ({
-      [payload["exclusiveMinimum"] === true ? "exclusiveMinimum" : "minimum"]: payload["minimum"],
-      [payload["exclusiveMaximum"] === true ? "exclusiveMaximum" : "maximum"]: payload["maximum"]
-    })),
-    Match.orElse(() => ({}))
-  )
+  switch (id) {
+    case "effect/schema/isInt":
+      return { integer: true }
+    case "effect/schema/isGreaterThanOrEqualTo":
+      return { minimum: payload["minimum"] }
+    case "effect/schema/isLessThanOrEqualTo":
+      return { maximum: payload["maximum"] }
+    case "effect/schema/isGreaterThan":
+      return { exclusiveMinimum: payload["exclusiveMinimum"] }
+    case "effect/schema/isLessThan":
+      return { exclusiveMaximum: payload["exclusiveMaximum"] }
+    case "effect/schema/isBetween":
+      return {
+        [payload["exclusiveMinimum"] === true ? "exclusiveMinimum" : "minimum"]: payload["minimum"],
+        [payload["exclusiveMaximum"] === true ? "exclusiveMaximum" : "maximum"]: payload["maximum"]
+      }
+    default:
+      return {}
+  }
 }
 
 const checkLimits = (check: AST.Check<never>): ReadonlyArray<Limits> =>
-  Match.value(check).pipe(
-    Match.tagsExhaustive({
-      Filter: (filter) => [filterLimits(filter)],
-      FilterGroup: (group) => Arr.flatMap(group.checks, checkLimits)
-    })
-  )
+  Predicate.isTagged(check, "Filter") ? [filterLimits(check)] : check.checks.flatMap(checkLimits)
 
 const limitsOf = (ast: AST.AST) => {
-  const found = Arr.flatMap(ast.checks ?? [], checkLimits)
+  const found = (ast.checks ?? []).flatMap(checkLimits)
   // Every check applies, so the strongest one is the limit.
-  const strongest = (name: Bound, select: (...values: Array<number>) => number) =>
-    pipe(
-      found,
-      Arr.map((limits) => limits[name]),
-      Arr.filter(Predicate.isNumber),
-      Arr.match({ onEmpty: () => undefined, onNonEmpty: (values) => select(...values) })
-    )
+  const strongest = (name: Bound, select: (...values: Array<number>) => number) => {
+    const values = found.map((limits) => limits[name]).filter(Predicate.isNumber)
+    return values.length === 0 ? undefined : select(...values)
+  }
   const highest = (name: Bound) => strongest(name, Math.max)
   const lowest = (name: Bound) => strongest(name, Math.min)
   return {
     integer: found.some((limits) => limits.integer),
-    length: defined({ minLength: highest("minLength"), maxLength: lowest("maxLength") }),
     range: defined({
       minimum: highest("minimum"),
       maximum: lowest("maximum"),
@@ -300,7 +295,32 @@ const limitsOf = (ast: AST.AST) => {
   }
 }
 
-const refusesEmpty = (codec: AST.AST, empty: "" | ReadonlyArray<never>): boolean | undefined => {
+/** The limits of a number. */
+export const rangeOf = (ast: AST.AST) => {
+  const { integer, range } = limitsOf(ast)
+  return { integer, ...range }
+}
+
+/** The limits on the length of a text. */
+export const lengthsOf = (ast: AST.AST): { readonly minLength?: number; readonly maxLength?: number } => {
+  const least: Array<number> = []
+  const most: Array<number> = []
+  const visit = (check: AST.Check<never>): void => {
+    if (Predicate.isTagged(check, "FilterGroup")) return check.checks.forEach(visit)
+    const { id, payload } = filterMeta(check)
+    const isBetween = id === "effect/schema/isBetweenLength"
+    if (isBetween || id === "effect/schema/isMinLength") least.push(Number(payload[isBetween ? "minimum" : "minLength"]))
+    if (isBetween || id === "effect/schema/isMaxLength") most.push(Number(payload[isBetween ? "maximum" : "maxLength"]))
+  }
+  ast.checks?.forEach(visit)
+  // Every check applies, so the strongest one is the limit.
+  return defined({
+    minLength: least.length === 0 ? undefined : Math.max(...least),
+    maxLength: most.length === 0 ? undefined : Math.min(...most)
+  })
+}
+
+export const refusesEmpty = (codec: AST.AST, empty: "" | ReadonlyArray<never>): boolean | undefined => {
   try {
     return Result.isFailure(Schema.decodeResult(Schema.make<Schema.Codec<unknown>>(codec))(empty))
   } catch {
@@ -322,7 +342,7 @@ const describeLeaf = (source: Source, base: Base): FieldMeta => {
   }
   if (AST.isBoolean(ast)) return { ...leaf, type: "boolean" }
   if (AST.isString(ast)) {
-    const { length } = limitsOf(ast)
+    const length = lengthsOf(ast)
     return {
       ...leaf,
       type: "string",
@@ -332,8 +352,7 @@ const describeLeaf = (source: Source, base: Base): FieldMeta => {
     }
   }
   if (AST.isNumber(ast)) {
-    const { integer, range } = limitsOf(ast)
-    return { ...leaf, type: "number", integer, ...range }
+    return { ...leaf, type: "number", ...rangeOf(ast) }
   }
   return { ...leaf, type: "unknown" }
 }
@@ -520,25 +539,18 @@ export const lookup = (root: Node, path: string, draft?: unknown): Node | undefi
   const go = (node: Node, value: unknown, keys: ReadonlyArray<string>): Node | undefined => {
     const [key, ...rest] = keys
     if (key === undefined) return node
-    return Match.value(node).pipe(
-      Match.discriminators("type")({
-        struct: ({ fields }) => Object.hasOwn(fields, key) ? go(fields[key]!, get(value, key), rest) : undefined,
-        array: (array) => {
-          const row = isIndex(key) ? array.elements[Number(key)] ?? array.rest : undefined
-          return row && go(row, get(value, key), rest)
-        },
-        union: (union) => {
-          if (key === "_tag" && union.tag !== undefined) return rest.length === 0 ? union.tag : undefined
-          const tag = get(value, "_tag")
-          const chosen = union.branches.filter((branch) => branch.tags.some((known) => known === tag))
-          return merge(
-            (chosen.length > 0 ? chosen : union.branches)
-              .flatMap((branch) => go(branch.node, value, keys) ?? [])
-          )
-        }
-      }),
-      Match.orElse(() => undefined)
-    )
+    if (node.type === "struct") {
+      return Object.hasOwn(node.fields, key) ? go(node.fields[key]!, get(value, key), rest) : undefined
+    }
+    if (node.type === "array") {
+      const row = isIndex(key) ? node.elements[Number(key)] ?? node.rest : undefined
+      return row && go(row, get(value, key), rest)
+    }
+    if (node.type !== "union") return undefined
+    if (key === "_tag" && node.tag !== undefined) return rest.length === 0 ? node.tag : undefined
+    const tag = get(value, "_tag")
+    const chosen = node.branches.filter((branch) => branch.tags.some((known) => known === tag))
+    return merge((chosen.length > 0 ? chosen : node.branches).flatMap((branch) => go(branch.node, value, keys) ?? []))
   }
   return go(root, draft, segments(path))
 }

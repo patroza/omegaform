@@ -3,13 +3,13 @@ import type { Component } from "effect/ui"
 import type { At, Path } from "./core/path.ts"
 import type { Initial, RowsIn } from "./core/shape.ts"
 import { mergeTrans, resolveTrans, type TransInput } from "./core/trans.ts"
+import { Message } from "./form/form.ts"
 import { autoGenFor } from "./ui/autogen.ts"
 import type { Classes } from "./ui/classes.ts"
 import { errorsFor, summaryWith, type SummaryView } from "./ui/errors.ts"
 import {
   type FollowInitial,
   formFor,
-  FormMessage,
   type FormOptions,
   type ProviderTexts,
   type SaveWith
@@ -115,7 +115,7 @@ const componentsFor = <const Name extends string, T, E, A, R, Reg>(
     // `P extends Path<E>` would stop TypeScript on a 1000-field schema (TS2589).
     // With one field TypeScript infers nothing for `P`, and takes the default: the path of that field.
     write: <const P extends string = Path<E>>(path: P & Path<E>, value: Initial<At<E, P>>) =>
-      FormMessage.ChangedField({ path, value }),
+      Message.ChangedField({ path, value }),
     /**
      * One field, with its label, hint, tip and error. The schema chooses the control; `kind` selects another control
      * for the same type.
@@ -371,7 +371,8 @@ const makeWith = <Reg>({
   trans,
   wrapper = wrapperWith(classes)
 }: Setup<Reg>): Make<Reg> =>
-  <const Name extends string, T, E, A, R>(
+  // SAFETY: a form without `save` requires nothing, which TypeScript can't tell for both signatures at once.
+  (<const Name extends string, T, E, A, R>(
     name: Name,
     schema: Schema.Codec<T, E>,
     options?: MakeOptions<E> & {
@@ -386,7 +387,7 @@ const makeWith = <Reg>({
       save: options?.save,
       followInitial: options?.followInitial,
       omitUnfilledRows: options?.omitUnfilledRows
-    })
+    })) as never
 
 type AnyOptions = LookOptions & {
   readonly inputs?: Readonly<Record<string, AnyRenderer>>

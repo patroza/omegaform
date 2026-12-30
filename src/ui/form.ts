@@ -1,6 +1,5 @@
-import { Array as Arr, Console, Effect, Equal, Option, pipe, Predicate, Result, Schema } from "effect"
+import { Array as Arr, Console, Effect, Option, Predicate, Result, Schema } from "effect"
 import { Command, Component, Renderer, UiSchema, View } from "effect/ui"
-import { Html } from "effect/ui/html"
 import { FormFocusInvalid } from "effect/ui/kit"
 import { tagAt, withoutPending } from "../core/draft.ts"
 import { describe, lookup, type Node as MetaNode } from "../core/meta.ts"
@@ -18,8 +17,8 @@ import {
   removeRowFrom,
   resetSession,
   type Session,
-  sessionSchema,
   startSession,
+  travelling,
   trySubmit
 } from "../core/session.ts"
 import type { Holds, Initial, Listed, RootDraft, Tagged, TagOf } from "../core/shape.ts"
@@ -27,7 +26,6 @@ import {
   type FormState,
   indexPath,
   isBaseline,
-  isDirty,
   isStart,
   rejections,
   rowPath,
@@ -46,10 +44,36 @@ import {
   withoutUnfilled
 } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
+import { followWith, isWaiting } from "../form/follow.ts"
+import {
+  asks,
+  type FormComponent,
+  formWith,
+  isDirty,
+  Message,
+  type Model,
+  type Plugin,
+  type Reader,
+  Root,
+  rootPart,
+  slot,
+  type Step
+} from "../form/form.ts"
+import { leavingWith } from "../form/leaving.ts"
+import {
+  afterSave,
+  FocusSubmit,
+  isSaving,
+  rejectedIn,
+  refusedBefore,
+  savingWith,
+  submitPart,
+  withoutRejections
+} from "../form/saving.ts"
 import { type Classes, marked, replaceable } from "./classes.ts"
-import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type Shared, type Texts } from "./field.ts"
+import { fieldReaderFor, messagesByPath, type Removed, RowsToAdd, type Shared, type Texts } from "./field.ts"
+import { type FieldPart, fieldPartFor } from "./field-part.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
-import { LeavingKey } from "./unsaved.ts"
 
 const Errors = Schema.Array(Schema.Struct({
   path: Schema.String,
@@ -109,19 +133,6 @@ export type FormProps<E> = {
 
 /** `true`, or also what `save` answered, as the new `initial`. `undefined` when the answer doesn't have it. */
 export type FollowInitial<T, E, A> = boolean | ((result: A, sent: T) => Initial<E> | undefined)
-
-export type FieldPart = {
-  readonly value: string
-  readonly label: string
-  readonly required: boolean
-  readonly errors: ReadonlyArray<string>
-  /** The input's id, for its label's `for` attribute. */
-  readonly id: string
-  /** The id to put on the error element: the input references it. */
-  readonly errorId: string
-  readonly input: View.Part<"input", []>
-}
-
 /** Parts are functions that take one of your elements and return it wired up: `submit(h.button).children("Save")`. */
 export type FormParts<T, E> = {
   /**
@@ -207,51 +218,6 @@ export type FormParts<T, E> = {
   readonly submitted: boolean
   readonly saving: boolean
 }
-
-export const FormMessage = UiSchema.TaggedEnum({
-  /** `typed` when people did it in a control, not the page with `write`. */
-  ChangedField: { path: Schema.String, value: Schema.Unknown, typed: Schema.optional(Schema.Boolean) },
-  LeftField: { path: Schema.String },
-  AddedRow: { path: Schema.String },
-  RemovedRow: { path: Schema.String },
-  AddedStruct: { path: Schema.String },
-  RemovedStruct: { path: Schema.String },
-  SubmittedForm: {},
-  ChangedInitial: {},
-  LostFocus: {},
-  LeftControl: { isGone: Schema.Boolean },
-  MovedFocus: {},
-  ClickedReset: {},
-  ClickedClear: {},
-  DiscardedChanges: {},
-  ShownSaving: { value: Schema.Unknown },
-  Saved: { result: Schema.Unknown, answer: Schema.Unknown },
-  Refused: { errors: Errors }
-})
-
-const FormModel = Schema.Struct({
-  session: sessionSchema<ValidationIssue>(),
-  /** Kept here, since the browser goes on from the state of the server without its `from`. */
-  isPosted: Schema.Boolean,
-  saving: Schema.Boolean,
-  /** What is being saved. A reset or a clear drops it: the answer is about a draft that is gone. */
-  sent: Schema.UndefinedOr(Schema.declare((_): _ is FormState => true)),
-  rejected: Errors,
-  /** The last save was refused, even without errors to show. */
-  refused: Schema.Boolean,
-  /** The paths, with row keys, left out without a value when the last submit stopped. */
-  missing: Schema.Array(Schema.String),
-  removed: Schema.UndefinedOr(Schema.Struct({ path: Schema.String, row: Schema.Finite, left: Schema.Finite })),
-  /** With `followInitial`, when an `initial` came that the form hasn't taken yet. */
-  newer: Schema.UndefinedOr(Schema.Literals(["before the save", "while saving"])),
-  /** People wrote in a control and are still in it. The same value may be another text, which the form can't see. */
-  typing: Schema.Boolean,
-  /** The form moves the focus itself, to what a save was refused for. */
-  movingFocus: Schema.Boolean,
-  /** How often the form started again. */
-  starts: Schema.Finite
-})
-
 export const Report = UiSchema.TaggedEnum({
   Field: {
     path: Schema.String,
@@ -290,51 +256,6 @@ const mayLeaveOut = (collected: ReadonlyArray<Report>) => {
   const generated = generatedIn(collected)
   return generated.length > 0 && generated.every(({ omit = [], pick }) => pick !== undefined || omit.length > 0)
 }
-
-const Root = Html.ref("OmegaForm", "form")
-
-/** Until the code runs the browser submits the form itself, and its default, GET, writes the values in the address. */
-const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
-  View.wrapPart(part, <B extends View.PartTarget<"form">>(element: B): ReturnType<B["attr"]> =>
-    // SAFETY: a builder's `attr` returns the same builder.
-    // HTML ignores the case of a name, so `METHOD` is a method too.
-    part(View.isElementBuilder(element) && Object.keys(element.elementAttrs).some((name) => name.toLowerCase() === "method")
-      ? element
-      : element.attr("method", "post") as B))
-
-const SubmitButton = Html.ref("OmegaForm.submit", "button")
-
-interface Focus {
-  readonly button: HTMLButtonElement
-  readonly active: Element | null
-  readonly lost: boolean
-  readonly stranded: boolean
-}
-
-const focusOf = (form: HTMLFormElement, button: HTMLButtonElement): Focus => {
-  // SAFETY: the button is on the page, so its root is the document or a shadow root.
-  const root = button.getRootNode() as Document | ShadowRoot
-  const { activeElement, body } = button.ownerDocument
-  const active = root.activeElement
-  return {
-    button,
-    active,
-    lost: activeElement === null || activeElement === body,
-    // On the form itself, a control called `contains` would shadow the method.
-    stranded: active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active)
-  }
-}
-
-const withFocus = (act: (focus: Focus) => Effect.Effect<unknown, never, Renderer.Refs>) =>
-  Renderer.Refs.use((refs) => Effect.all({ form: refs.lookup(Root), button: refs.lookup(SubmitButton) })).pipe(
-    Effect.flatMap(({ button, form }) =>
-      Option.isSome(form) && Option.isSome(button) && "ownerDocument" in button.value
-        ? act(focusOf(form.value, button.value))
-        : Effect.void
-    ),
-    Effect.as(Component.noop)
-  )
-
 const opening = (root: Element) =>
   "getAnimations" in root && "CSSAnimation" in globalThis
     ? root.getAnimations({ subtree: true }).flatMap((animation) =>
@@ -396,34 +317,11 @@ const LogMissing = Command.make(
         + "Put it in `initial`, or give it a default in the schema"
       ), { discard: true }).pipe(Effect.as(Component.noop))
 )
-
-// Another window or tab sends `focusout` too, and leaves the focus of the page where it was.
-const IsGone = Command.make("OmegaForm.isGone", {}, () =>
-  Renderer.Refs.use((refs) => refs.lookup(Root)).pipe(
-    Effect.map(Option.match({
-      onNone: () => true,
-      onSome: (form) => {
-        // No DOM in a test host.
-        if (!("getRootNode" in form)) return true
-        // SAFETY: the form is on the page, so its root is the document or a shadow root.
-        const { activeElement } = form.getRootNode() as Document | ShadowRoot
-        return activeElement === null || !Node.prototype.contains.call(form, activeElement)
-      }
-    }))
-  ))
-
-// The browser drops the focus of a field it disables.
-const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
-  withFocus(({ button, lost, stranded }) => lost || stranded ? Effect.sync(() => button.focus()) : Effect.void))
-
 // Unless people moved on while it saved.
 const FocusRejected = Command.make(
   "OmegaForm.focusRejected",
   { args: { summary: Schema.UndefinedOr(Schema.String) } },
-  ({ summary }) =>
-    withFocus(({ active, button, lost }) =>
-      lost || active === button ? FocusErrors.make({ summary }).effect : Effect.void
-    )
+  ({ summary }) => afterSave(FocusErrors.make({ summary }).effect)
 )
 
 // Taking out a row takes its button too, and the focus with it. A new row is drawn only after the render.
@@ -454,6 +352,29 @@ export type FormOptions<T, E, A, R> = Texts & {
   readonly provided?: ProviderTexts | undefined
   readonly omitUnfilledRows?: UnfilledRows | undefined
 }
+/** The props, whatever the values of the form are. */
+interface AnyProps extends Omit<FormProps<unknown>, "initial"> {
+  readonly initial?: unknown
+}
+
+type Kept = Session<ValidationIssue>
+type FullModel = Model<Kept>
+type FullStep<V> = Step<Kept, AnyProps, Report, V>
+type FullPlugin<R = never> = Plugin<Kept, AnyProps, Report, R>
+
+const isModel = (value: unknown): value is FullModel =>
+  Predicate.isObject(value) && "session" in value && "starts" in value && "more" in value
+
+const removed = slot<Removed>("rows")
+/** The paths, with row keys, left out without a value when the last submit stopped. */
+const missing = slot<ReadonlyArray<string>>("missing")
+/** Kept in the model, since the browser goes on from the state of the server without its `from`. */
+const posted = slot<true>("posted")
+
+const missingOf = (model: FullModel) => missing.of(model) ?? []
+
+/** `undefined` in a row that is gone: nothing changes there. */
+const indexIn = ({ session }: FullModel, path: string) => indexPath(session.state.rowKeys, path)
 
 export const formFor = <const Name extends string, T, E, A = T, R = never>(
   name: Name,
@@ -461,10 +382,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   options: FormOptions<T, E, A, R>,
   classes: Classes
 ) => {
-  const { followInitial = false, provided, save } = options
+  const { followInitial = false, omitUnfilledRows: lists, provided, save } = options
   const baseTrans = resolveTrans(options.trans)
   const root = describe(schema)
-  const { omitUnfilledRows: lists } = options
   const validate = issuesFor(schema)
   // Kept by draft, so the page loses the same rows as the value.
   const omission = decoderFor<Filled, never>((draft) => Result.succeed(withoutUnfilled(root, draft, lists)))
@@ -472,7 +392,6 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     Result.flatMap(omission.check(draft), ({ draft: filled, kept }) => errorsOnPage(validate(filled), kept))
   )
   const readField = fieldReaderFor(root, options)
-  const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.declare((_): _ is A => true) } })
 
   /** With row keys, the fields every `AutoGen` leaves out, nobody draws and nobody gave a value. */
   const missingIn = (state: FormState, collected: ReadonlyArray<Report>): ReadonlyArray<string> => {
@@ -486,24 +405,26 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   }
 
   /** The ones still missing after an edit. One that comes back later waits for the next submit. */
-  const stillMissing = (
-    { missing }: typeof FormModel.Type,
-    { state }: Session<ValidationIssue>,
-    collected: ReadonlyArray<Report>
-  ) => missing.length === 0 ? missing : Arr.intersection(missingIn(state, collected), missing)
+  const withMissing = (model: FullModel, collected: ReadonlyArray<Report>): FullModel => {
+    const before = missingOf(model)
+    return before.length === 0
+      ? model
+      : missing.put(model, Arr.intersection(missingIn(model.session.state, collected), before))
+  }
 
   const share = (
-    { isPosted, missing, rejected, removed, saving, session, starts }: typeof FormModel.Type,
-    collected: ReadonlyArray<Report>,
-    { trans: override }: FormProps<E>,
+    model: FullModel,
+    { collected, props }: { readonly collected: ReadonlyArray<Report>; readonly props: AnyProps },
     reads: { readonly shared: unknown }
   ): Shared => {
-    const trans = mergeTrans(resolveTrans(override), mergeTrans(baseTrans, provided?.trans(reads)))
+    const { session, starts } = model
+    const missing = missingOf(model)
+    const trans = mergeTrans(resolveTrans(props.trans), mergeTrans(baseTrans, provided?.trans(reads)))
     const fields = fieldsIn(session.state, collected)
     const whole = new Set(session.shown.length === 0 ? [] : fields.map(({ path }) => path))
     const known = [
       ...session.shown.map((issue) => formatIssue(issue, trans, !whole.has(issue.path))),
-      ...rejections(session.state, rejected).map(({ key, message, params, path }) => ({
+      ...rejections(session.state, rejectedIn(model)).map(({ key, message, params, path }) => ({
         path,
         message: (key === undefined ? undefined : trans?.(key, params)) ?? message
       }))
@@ -518,27 +439,21 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
         .map((path) => formatIssue({ path, key: "validation.empty" }, trans))
     ]
     // A field that draws a whole list shows what is wrong with its items too.
-    const errors = pipe(
-      found,
-      Arr.match({
-        onEmpty: () => [],
-        onNonEmpty: (found) => {
-          const lists = fields.filter(({ path }) => lookup(root, path, session.state.draft)?.type === "array")
-          return found.map(({ message, path }) => ({
-            message,
-            path: lists.find((list) => contains(list.path, path))?.path ?? path
-          }))
-        }
-      })
-    )
+    const drawnLists = found.length === 0
+      ? []
+      : fields.filter(({ path }) => lookup(root, path, session.state.draft)?.type === "array")
+    const errors = found.map(({ message, path }) => ({
+      message,
+      path: drawnLists.find((list) => contains(list.path, path))?.path ?? path
+    }))
     return {
       state: session.state,
       errors,
       messages: messagesByPath(errors),
       isValid: reported.length > 0 || (session.isValid === true && unfilledNow.length > 0) ? false : session.isValid,
-      saving,
-      isPosted,
-      removed,
+      saving: isSaving(model),
+      isPosted: posted.of(model) === true,
+      removed: removed.of(model),
       trans,
       fields,
       summary: summaryOf(collected),
@@ -548,53 +463,149 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     }
   }
 
-  /** `undefined` in a row that is gone: nothing changes there. */
-  const indexIn = ({ session }: typeof FormModel.Type, path: string) => indexPath(session.state.rowKeys, path)
+  const reader: Reader<Kept, AnyProps, Report> = {
+    codec: travelling(isModel, "not the state of a form"),
+    begin: ({ from, initial }) => from?.session ?? startSession<ValidationIssue>(root, initial),
+    edit: (session, { path, value }, { collected }) => {
+      const index = indexPath(session.state.rowKeys, path)
+      if (index === undefined) return undefined
+      const isControl = fieldsIn(session.state, collected).some((field) => field.path === index)
+      return changeField(root, decoder, session, index, value, isControl)
+    },
+    submit: (model) => {
+      const { session, value } = trySubmit(decoder, model.session, missingOf(model).length > 0)
+      // Only a valid draft loses its blank rows on the page: the errors of `save` name the rows it got.
+      return {
+        value,
+        session: Option.isSome(value)
+          ? { ...session, state: keepOnly(session.state, Result.getOrThrow(omission.check(session.state.draft))) }
+          : session
+      }
+    }
+  }
 
-  // SAFETY: `result` is what `save` succeeded with. Without `save`, `A` is `T`.
-  const submitted = ({ result }: { readonly result: unknown }) => Events.Submitted({ value: result as A })
+  const leftOut: FullPlugin = {
+    name: missing.name,
+    edited: (model, _, __, { collected }) => withMissing(model, collected),
+    submit: (next) => (model, around) => {
+      if (lists) {
+        // A default may have changed since this draft was last checked, even by another form.
+        omission.forget(model.session.state.draft)
+        decoder.forget(model.session.state.draft)
+      }
+      const found = missingIn(model.session.state, around.collected)
+      const after = next(missing.put(model, found.length === 0 ? undefined : found), around)
+      if (after.submitted === undefined) {
+        const names = Arr.dedupe(found.map(nameOf))
+        return names.length === 0 ? after : { ...after, run: [...after.run ?? [], LogMissing.make({ form: name, names })] }
+      }
+      // Enter in a row left out takes the focus away with it.
+      return lists && save === undefined
+        ? { ...after, model: withoutRejections(after.model), run: [FocusSubmit.make()] }
+        : after
+    }
+  }
 
-  const rejectedIn = ({ kept, rejected = [] }: Partial<Posted> = {}) =>
-    kept === undefined ? rejected : rejected.map((error) => ({ ...error, path: onPage(kept, error.path) }))
+  const listed: FullPlugin = {
+    name: removed.name,
+    edited: (model) => removed.put(model, undefined),
+    submit: (next) => (model, around) => next(removed.put(model, undefined), around)
+  }
 
-  type Start = Pick<typeof FormModel.Type, "session" | "newer" | "starts" | "typing">
-
-  const startFrom = (session: Session<ValidationIssue>, starts: number, initial: Initial<E> | undefined): Start => ({
-    session: followSession(root, session, initial),
-    newer: undefined,
-    starts: starts + 1,
-    typing: false
-  })
-
-  /** Takes the newest `initial` when nothing is unsaved and nobody is writing. */
-  const settled = ({ newer, session, starts, typing }: Start, { initial }: FormProps<E>): Start =>
-    newer === undefined || typing || isDirty(session.state)
-      ? { session, newer: newer && "before the save", starts, typing }
-      : startFrom(session, starts, initial)
-
-  /** The reason of a refusal stays, but not on fields that now hold other values. */
-  const taken = (start: Start, { rejected }: typeof FormModel.Type) => ({
-    ...start,
-    rejected: rejected.filter(({ path }) => path === ""),
-    missing: [],
-    removed: undefined
-  })
+  const left: FullStep<string> = (model, path) => {
+    const index = indexIn(model, path)
+    return { model: index === undefined ? model : { ...model, session: leaveField(decoder, model.session, index) } }
+  }
+  const addedRow: FullStep<string> = (model, path) => {
+    const list = indexIn(model, path)
+    if (list === undefined) return { model }
+    const session = addRowTo(root, decoder, model.session, list)
+    const added = rows(session.state, list).at(-1)
+    return {
+      model: removed.put({ ...model, session }, undefined),
+      run: added === undefined
+        ? []
+        : [FocusRow.make({ path: rowPath(session.state.rowKeys, added.path), to: "control" })]
+    }
+  }
+  const removedRow: FullStep<string> = (model, path) => {
+    const gone = indexIn(model, path)
+    if (gone === undefined) return { model }
+    const keys = segments(gone)
+    const [list, index] = [keys.slice(0, -1).join("."), Number(keys.at(-1))]
+    const session = removeRowFrom(root, decoder, model.session, list, index)
+    const left = rows(session.state, list)
+    // The row that takes its place, or the one before, or the button that adds one.
+    const next = left[index] ?? left.at(-1)
+    return {
+      model: removed.put({ ...model, session }, { path, row: index + 1, left: left.length }),
+      run: [FocusRow.make({
+        path: rowPath(session.state.rowKeys, next?.path ?? list),
+        to: next === undefined ? "add" : "row"
+      })]
+    }
+  }
+  const addedStruct: FullStep<string> = (model, path) => {
+    const index = indexIn(model, path)
+    if (index === undefined) return { model }
+    const session = addStructTo(root, decoder, model.session, index)
+    return {
+      model: removed.put({ ...model, session }, undefined),
+      run: [FocusRow.make({ path, to: "section" })]
+    }
+  }
+  const removedStruct: FullStep<string> = (model, path, { collected }) => {
+    const index = indexIn(model, path)
+    if (index === undefined) return { model }
+    const session = changeField(root, decoder, model.session, index, undefined, false)
+    return {
+      model: removed.put(withMissing({ ...model, session }, collected), undefined),
+      run: [FocusRow.make({ path, to: "section-add" })]
+    }
+  }
 
   /** From the newest `initial` when one is waiting, else from where the form started or last saved. */
-  const startAgain = ({ newer, session }: typeof FormModel.Type, { initial }: FormProps<E>) =>
-    newer === undefined ? resetSession(session) : clearSession(root, session, initial)
-
-  const restarted = (session: Session<ValidationIssue>, { starts }: typeof FormModel.Type) => ({
-    session,
-    starts: starts + 1,
-    newer: undefined,
-    typing: false,
-    sent: undefined,
-    rejected: [],
-    refused: false,
-    missing: [],
-    removed: undefined
+  const restarted: FullStep<undefined> = (model, _, { again, props }) => ({
+    model: again(
+      model,
+      isWaiting(model) ? clearSession(root, model.session, props.initial) : resetSession(model.session)
+    )
   })
+  const cleared: FullStep<undefined> = (model, _, { again }) => ({
+    model: again(model, clearSession(root, model.session))
+  })
+
+  const follow = followInitial === false ? undefined : followWith<Kept, AnyProps, Report>({
+    restart: (session, { initial }) => followSession(root, session, initial),
+    isBaseline: ({ state }, { initial }) => isBaseline(root, state, initial),
+    isStart: ({ state }, { initial }) => isStart(root, state, initial),
+    answer: Predicate.isFunction(followInitial)
+      // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
+      ? ({ result, value }) => followInitial(result as A, value as T)
+      : undefined
+  })
+
+  const saves: FullPlugin<R> | undefined = save && savingWith<Kept, AnyProps, Report, R>({
+    save,
+    saved: (session, sent) => ({ ...session, state: saved(session.state, sent) }),
+    focusRefused: (hasErrors, collected) =>
+      FocusRejected.make({ summary: hasErrors ? summaryOf(collected) : undefined }),
+    ...follow?.saving
+  })
+
+  const plugins: ReadonlyArray<FullPlugin<R>> = [
+    { name: posted.name, begin: ({ from }, before) => (before === undefined ? from : posted.of({ more: before })) && true },
+    leftOut,
+    listed,
+    refusedBefore(
+      ({ from: { kept, rejected = [] } = {} }) =>
+        kept === undefined ? rejected : rejected.map((error) => ({ ...error, path: onPage(kept, error.path) })),
+      saves
+    ),
+    ...follow === undefined ? [] : [follow.plugin],
+    leavingWith({ restart: restarted, asks: ({ askBeforeLeaving = true }) => askBeforeLeaving }),
+    ...provided === undefined ? [] : [{ name: "texts", reads: provided.reads }]
+  ]
 
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({
     askBeforeLeaving: Schema.optional(Schema.Boolean),
@@ -603,280 +614,68 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     trans: Schema.optional(Schema.declare((_): _ is TransInput => true))
   })
 
-  const Form = Html.component({
+  const made = formWith<Name, Kept, AnyProps, Report, { readonly shared: unknown }, Shared, FormParts<T, E>, A, R>({
     name,
-    props,
-    model: FormModel,
-    message: FormMessage,
-    events: Events,
-    shares: {
-      value: ({ collected, model, props, reads }): Shared => share(model, collected, props, reads),
-      receives: ["ChangedField", "LeftField", "AddedRow", "RemovedRow", "AddedStruct", "RemovedStruct"],
-      collects: { schema: Report }
-    },
-    reads: {
-      // SAFETY: only `provided.trans` looks at `shared`. Without `provided`, it isn't even there.
-      ...(provided?.reads ?? {}) as ProviderTexts["reads"],
-      leaving: {
-        provider: LeavingKey,
-        optional: true,
-        report: ({ refused, saving, session }, { askBeforeLeaving = true }, id) => ({
-          form: id("form"),
-          dirty: askBeforeLeaving && isDirty(session.state),
-          saving: askBeforeLeaving && saving,
-          refused: askBeforeLeaving && refused
-        }),
-        onChange: () => FormMessage.DiscardedChanges()
-      }
-    },
-    restore: false
-  }).make({
-    onPropsChange: (props, previous) =>
-      followInitial === false || Equal.equals(props.initial, previous.initial)
-        ? undefined
-        : FormMessage.ChangedInitial(),
-    init: ($) => ({
-      session: $.props.from?.session ?? startSession<ValidationIssue>(root, $.props.initial),
-      isPosted: $.props.from !== undefined,
-      saving: false,
-      sent: undefined,
-      rejected: rejectedIn($.props.from),
-      refused: false,
-      missing: [],
-      removed: undefined,
-      newer: undefined,
-      typing: false,
-      movingFocus: false,
-      starts: 0
-    }),
-    update: {
-      ChangedField: ($, { path, typed = false, value }) => {
-        const index = indexIn($.model, path)
-        if (index === undefined) return $.model
-        const isControl = fieldsIn($.model.session.state, $.collected).some((field) => field.path === index)
-        const session = changeField(root, decoder, $.model.session, index, value, isControl)
-        const typing = $.model.typing || (typed && followInitial !== false)
-        const next = settled({ ...$.model, session, typing }, $.props)
-        if (!$.model.saving && next.session !== session) return $.evolve(taken(next, $.model))
-        return $.evolve({ session, typing, missing: stillMissing($.model, session, $.collected), removed: undefined })
-      },
-      LeftField: ($, { path }) => {
-        const index = indexIn($.model, path)
-        return index === undefined ? $.model : $.evolve({ session: leaveField(decoder, $.model.session, index) })
-      },
-      AddedRow: ($, { path }) => {
-        const list = indexIn($.model, path)
-        if (list === undefined) return $.model
-        const session = addRowTo(root, decoder, $.model.session, list)
-        const added = rows(session.state, list).at(-1)
-        const next = $.evolve({ session, removed: undefined })
-        return added === undefined
-          ? next
-          : next.run(FocusRow.make({ path: rowPath(session.state.rowKeys, added.path), to: "control" }))
-      },
-      RemovedRow: ($, { path }) => {
-        const gone = indexIn($.model, path)
-        if (gone === undefined) return $.model
-        const keys = segments(gone)
-        const [list, index] = [keys.slice(0, -1).join("."), Number(keys.at(-1))]
-        const session = removeRowFrom(root, decoder, $.model.session, list, index)
-        const left = rows(session.state, list)
-        // The row that takes its place, or the one before, or the button that adds one.
-        const next = left[index] ?? left.at(-1)
-        return $.evolve({ session, removed: { path, row: index + 1, left: left.length } })
-          .run(FocusRow.make({
-            path: rowPath(session.state.rowKeys, next?.path ?? list),
-            to: next === undefined ? "add" : "row"
-          }))
-      },
-      AddedStruct: ($, { path }) => {
-        const index = indexIn($.model, path)
-        if (index === undefined) return $.model
-        const session = addStructTo(root, decoder, $.model.session, index)
-        return $.evolve({ session, removed: undefined }).run(FocusRow.make({ path, to: "section" }))
-      },
-      RemovedStruct: ($, { path }) => {
-        const index = indexIn($.model, path)
-        if (index === undefined) return $.model
-        const session = changeField(root, decoder, $.model.session, index, undefined, false)
-        return $.evolve({ session, missing: stillMissing($.model, session, $.collected), removed: undefined })
-          .run(FocusRow.make({ path, to: "section-add" }))
-      },
-      SubmittedForm: ($) => {
-        if ($.model.saving) return $.model
-        if (lists) {
-          // A default may have changed since this draft was last checked, even by another form.
-          omission.forget($.model.session.state.draft)
-          decoder.forget($.model.session.state.draft)
-        }
-        const missing = missingIn($.model.session.state, $.collected)
-        const tried = trySubmit(decoder, $.model.session, missing.length > 0)
-        // Only a valid draft loses its blank rows on the page: the errors of `save` name the rows it got.
-        const { state } = tried.session
-        const session = Option.isSome(tried.value)
-          ? { ...tried.session, state: keepOnly(state, Result.getOrThrow(omission.check(state.draft))) }
-          : tried.session
-        const { value } = tried
-        const next = $.evolve({ session, missing, removed: undefined })
-        if (Option.isNone(value)) {
-          return next.run(
-            FocusErrors.make({ summary: summaryOf($.collected) }),
-            LogMissing.make({ form: name, names: Arr.dedupe(missing.map(nameOf)) })
-          )
-        }
-        if (save === undefined) {
-          // Enter in a row left out takes the focus away with it.
-          const result = submitted({ result: value.value })
-          return lists
-            ? $.evolve({ session, missing, rejected: [], removed: undefined }).run(FocusSubmit.make()).emit(result)
-            : next.emit(result)
-        }
-        return $.evolve({
-          session,
-          saving: true,
-          sent: session.state,
-          rejected: [],
-          refused: false,
-          missing,
-          removed: undefined
-        })
-          .run(FocusSubmit.make().pipe(Command.map(() => FormMessage.ShownSaving({ value: value.value }))))
-      },
-      // Saves only now, so even an immediate refusal finds the focus on the button.
-      ShownSaving: ($, { value }) =>
-        // SAFETY: only `SubmittedForm` sends this, with a decoded value, and only with a `save`.
-        $.run(Command.match(save!(value as T), {
-          onSuccess: (result) =>
-            FormMessage.Saved({
-              result,
-              answer: Predicate.isFunction(followInitial) ? followInitial(result, value as T) : undefined
-            }),
-          onFailure: ({ errors }) => FormMessage.Refused({ errors })
-        })),
-      ChangedInitial: ($) => {
-        const { saving, session } = $.model
-        // A page that read the values before the save says nothing new.
-        if (saving) {
-          return $.evolve({ newer: isBaseline(root, session.state, $.props.initial) ? undefined : "while saving" })
-        }
-        if (isStart(root, session.state, $.props.initial)) return $.evolve({ newer: undefined })
-        const next = settled({ ...$.model, newer: "before the save" }, $.props)
-        return next.newer === undefined
-          ? $.evolve({ ...next, rejected: [], refused: false, missing: [], removed: undefined })
-          : $.evolve(next)
-      },
-      // In another window or tab, people are still in the control: they come back to it.
-      LostFocus: ($) =>
-        $.model.typing || $.model.newer !== undefined
-          ? $.run(IsGone.make().pipe(Command.map((isGone) => FormMessage.LeftControl({ isGone }))))
-          : $.model,
-      // The form waits until now for people who undid their edits by hand, or wrote the same value in another way, so
-      // no text changes under their fingers. A save, and its refusal, take the focus away without them.
-      LeftControl: ($, { isGone }) => {
-        const { movingFocus, newer, saving, session } = $.model
-        if (!isGone || saving || movingFocus) return $.model
-        if (newer === undefined || isDirty(session.state)) return $.evolve({ typing: false })
-        return $.evolve(taken(settled({ ...$.model, typing: false }, $.props), $.model))
-      },
-      MovedFocus: ($) => $.evolve({ movingFocus: false }),
-      ClickedReset: ($) => $.evolve(restarted(startAgain($.model, $.props), $.model)),
-      DiscardedChanges: ($) =>
-        $.props.askBeforeLeaving === false ? $.model : $.evolve(restarted(startAgain($.model, $.props), $.model)),
-      ClickedClear: ($) => $.evolve(restarted(clearSession(root, $.model.session), $.model)),
-      Saved: ($, { answer, result }) => {
-        const { newer, sent, starts } = $.model
-        const session = sent === undefined
-          ? $.model.session
-          : { ...$.model.session, state: saved($.model.session.state, sent) }
-        // One from before the save lacks what people saved.
-        const next: Start = { session, newer: newer === "while saving" ? newer : undefined, starts, typing: false }
-        // An `initial` that came meanwhile may be newer than the answer, and an edit made meanwhile stays.
-        // SAFETY: `ShownSaving` puts in `answer` what `followInitial` returned.
-        const start = sent === undefined || answer === undefined || next.newer !== undefined || isDirty(session.state)
-          ? settled(next, $.props)
-          : startFrom(session, starts, answer as Initial<E>)
-        return $.evolve({ saving: false, sent: undefined, ...start }).emit(submitted({ result }))
-      },
-      Refused: ($, { errors }) => {
-        const refused = $.model.sent !== undefined
-        const rejected = refused ? errors : []
-        const summary = rejected.length > 0 ? summaryOf($.collected) : undefined
-        // The error of a field is about the value people sent, so that value waits until they leave.
-        const typing = $.model.typing || rejected.some(({ path }) => path !== "")
-        const next = settled({ ...$.model, typing }, $.props)
-        return $.evolve({ saving: false, sent: undefined, rejected, refused, ...next, movingFocus: true })
-          .run(FocusRejected.make({ summary }).pipe(Command.map(() => FormMessage.MovedFocus())))
-      }
-    },
-    parts: (p, model): FormParts<T, E> => {
-      const { saving, session } = model
-      const form = share(model, p.collected, p.props, p.reads)
-      const { rowKeys } = session.state
+    // SAFETY: inside the form `initial` is any value: the reader gives it its place in the schema.
+    props: props as never,
+    reports: Report,
+    reader,
+    plugins,
+    focus: (collected) => FocusErrors.make({ summary: summaryOf(collected) }),
+    changed: follow?.changed,
+    share,
+    parts: (p, form, model) => {
+      const { saving, state } = form
       const { class: shared, ...mark } = marked(classes, "submit")
-      const submit = p.part("button", (b) =>
-        b.ref(SubmitButton).attrs({
-          ...mark,
-          type: "submit",
-          "aria-disabled": saving ? "true" : undefined,
-          "data-loading": saving ? "" : undefined
-        }))
       const rowParts = rowPartsFor(p, form, classes, {
-        added: (path) => FormMessage.AddedRow({ path }),
-        removed: (path) => FormMessage.RemovedRow({ path })
+        added: (path) => asks(addedRow, path),
+        removed: (path) => asks(removedRow, path)
       }, form.summary ?? p.id("rows"))
+      const button = (step: FullStep<undefined>) =>
+        p.part("button", (b) => b.attr("type", "button").on("click", asks(step)))
       return {
-        root: postedByDefault(
-          p.part("form", (b) => {
-            const form = b.ref(Root).attr("novalidate", "").on("submit", FormMessage.SubmittedForm())
-            if (followInitial === false) return form
-            return form.on("focusout", ({ within }) =>
-              within ? FormMessage.LeftControl({ isGone: true }) : FormMessage.LostFocus())
-          })
-        ),
-        submit: replaceable(submit, shared),
-        reset: p.part("button", (b) => b.attr("type", "button").on("click", FormMessage.ClickedReset())),
-        clear: p.part("button", (b) => b.attr("type", "button").on("click", FormMessage.ClickedClear())),
-        field: (path: string, { validateOnBlur }: { readonly validateOnBlur?: boolean | undefined } = {}) => {
-          const name = indexPath(rowKeys, path) ?? path
-          const { errors, label, required, value: held } = readField(form, name)
-          const value = Predicate.isString(held) ? held : ""
-          const ids = { id: p.id("field", path), errorId: p.id("error", path) }
-          const state = { invalid: errors.length > 0, required, hint: false, tip: false }
-          return {
-            value,
-            label,
-            required,
-            errors,
-            ...ids,
-            input: p.part("input", (b) => {
-              const control = b
-                .attrs(controlAttrs(state, { ...ids, hintId: p.id("hint", path), tipId: p.id("tip", path) }, name))
-                .attr("type", "text")
-                .disabled(saving)
-                .value(value)
-                .on("input", ({ value }) => FormMessage.ChangedField({ path, value, typed: true }))
-              return guides(path, validateOnBlur) ? control.on("blur", FormMessage.LeftField({ path })) : control
-            })
-          }
-        },
+        root: rootPart(p, follow?.left),
+        submit: replaceable(submitPart(p, saving, mark), shared),
+        reset: button(restarted),
+        clear: button(cleared),
+        field: fieldPartFor(p, form, readField, {
+          changed: (path, value) => Message.ChangedField({ path, value, typed: true }),
+          left: (path) => asks(left, path)
+        }),
         // SAFETY: the core returns one of the tags the schema gives the union at `path`.
         tag: ((path = "") => {
-          const index = indexPath(rowKeys, path)
-          return index === undefined ? null : tagAt(root, session.state.draft, index)
+          const index = indexPath(state.rowKeys, path)
+          return index === undefined ? null : tagAt(root, state.draft, index)
         }) as TagPart<E>,
         // SAFETY: only the type of a row's path changes, from the text that holds its key.
         array: <const P extends string>(path: P) => rowParts(path) as ListParts<`${P}.${number}`>,
         // SAFETY: the core starts the draft from the schema and writes only at its paths.
-        values: withoutPending(session.state.draft) as RootDraft<T, E>,
-        isDirty: isDirty(session.state),
+        values: withoutPending(state.draft) as RootDraft<T, E>,
+        isDirty: isDirty(model),
         isValid: form.isValid,
-        submitted: session.state.submitted,
+        submitted: state.submitted,
         saving
       }
     }
   })
 
-  return { Form, readField, root, i18nNamespace: options.i18nNamespace }
+  // SAFETY: outside it, `initial` has the type of the schema.
+  const Form: FormComponent<Name, FormProps<E>, FormParts<T, E>, A, R, Shared, Report> = made as never
+
+  return {
+    Form,
+    readField,
+    root,
+    i18nNamespace: options.i18nNamespace,
+    /** The messages of what people do in the components inside the form. Paths have row keys. */
+    did: {
+      left: (path: string) => asks(left, path),
+      addedRow: (path: string) => asks(addedRow, path),
+      removedRow: (path: string) => asks(removedRow, path),
+      addedStruct: (path: string) => asks(addedStruct, path),
+      removedStruct: (path: string) => asks(removedStruct, path)
+    }
+  }
 }
 
 export type Made<Name extends string, T, E, A, R> = ReturnType<typeof formFor<Name, T, E, A, R>>
