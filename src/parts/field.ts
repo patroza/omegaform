@@ -1,3 +1,4 @@
+import { Predicate } from "effect"
 import type { View } from "effect/ui"
 import { type At, get, type Path } from "../core/path.ts"
 import { type Handle, type Issue, write } from "./core.ts"
@@ -26,11 +27,11 @@ export const field = <T, E, Has extends string, const P extends Path<E>>(
 ): Field<At<E, P>> => {
   const value = get(form.state.session.state.draft, path)
   const issues = form.issues.filter((one) => one.path === path)
-  const id = form.id("field", path)
+  const id = form.own.id("field", path)
   const change = ({ value }: { readonly value: string }) => write(path, value)
-  const control = form.part(textual, (b) =>
+  const control = form.own.part(textual, (b) =>
     b.attrs({ id, name: path, "aria-invalid": issues.length > 0 ? "true" : undefined })
-      .value(value === undefined || value === null ? "" : String(value))
+      .value(Predicate.isString(value) ? value : "")
       .on("input", change)
       .on("change", change))
   // SAFETY: the draft starts from the schema and is written only at its paths, so `path` holds what the schema says.

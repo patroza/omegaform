@@ -66,8 +66,8 @@ export interface Any<Has extends string = never> {
   readonly state: State
   readonly issues: ReadonlyArray<Issue>
   readonly tools: Tools
-  readonly part: Parts<PlainProps>["part"]
-  readonly id: Parts<PlainProps>["id"]
+  /** Makes the parts and the ids of this form. */
+  readonly own: Parts<PlainProps>
   readonly "~Has": { readonly [K in Has]: true }
 }
 
@@ -102,7 +102,7 @@ export interface Made<Name extends string, T, E, Has extends string, R> {
 export const write = (path: string, value: PlainProps["initial"]) => Message.ChangedField({ path, value })
 
 /** The `<form>`, required: `root(form)(h.form)`. */
-export const root = (form: Any): View.Part<"form", []> => rootPart(form)
+export const root = (form: Any): View.Part<"form", []> => rootPart(form.own)
 
 const pathsOf = (issues: ReadonlyArray<Issue>) => [...new Set(issues.map(({ path }) => path))]
 
@@ -189,8 +189,7 @@ export const make = <const Name extends string, T, E, Has extends string = never
         state,
         issues,
         tools,
-        part: p.part,
-        id: p.id,
+        own: p,
         values: state.session.state.draft,
         isDirty: isDirty(state),
         submitted: state.session.state.submitted

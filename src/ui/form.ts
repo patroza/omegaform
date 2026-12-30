@@ -44,7 +44,7 @@ import {
   withoutUnfilled
 } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
-import { Rejected } from "../form/rejected.ts"
+import type { Rejected } from "../form/rejected.ts"
 import { type FollowOptions, followWith, isWaiting } from "../form/follow.ts"
 import {
   asks,

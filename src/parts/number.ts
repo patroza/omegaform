@@ -11,7 +11,7 @@ type Numeric = Pick<Field<number | null>, "id" | "issues" | "path" | "value">
  * `1,`, stays as it was typed, and the schema refuses it on submit.
  */
 export const number = (form: Any, { id, issues, path, value }: Numeric): View.Part<"input", []> =>
-  form.part("input", (b) =>
+  form.own.part("input", (b) =>
     b.attrs({ id, name: path, type: "text", inputmode: "decimal" })
       .attr("aria-invalid", issues.length > 0 ? "true" : undefined)
       .value(value === undefined || value === null ? "" : String(value))

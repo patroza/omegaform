@@ -30,4 +30,4 @@ export const saving = <T, A, R>(
 export const isSaving = (form: Any<"saving">): boolean => isBusy(form.state)
 
 /** The submit button: `submit(form)(h.button)`. It keeps the focus while saving, so never add `disabled`. */
-export const submit = (form: Any<"saving">): View.Part<"button", []> => submitPart(form, isBusy(form.state))
+export const submit = (form: Any<"saving">): View.Part<"button", []> => submitPart(form.own, isBusy(form.state))

@@ -23,15 +23,17 @@ const dialogWith = (form: (h: Html.H<typeof Message.Type>) => View.Content<typeo
     init: () => "open",
     update: { AskedToClose: () => "closing", Closed: () => "closed", Stayed: () => "open" },
     view: (h, dialog) =>
-      dialog === "closed" ? h.p.children("Closed") : h.div(
-        h.button.on("click", Message.AskedToClose()).children("Close"),
-        Leaving(h, {
-          props: { closing: dialog === "closing" },
-          onEmit: { Closed: () => Message.Closed(), Stayed: () => Message.Stayed() },
-          view: ({ asking, discard }) =>
-            h.div(form(h), asking ? discard(h.button).children("Discard") : null)
-        })
-      )
+      dialog === "closed"
+        ? h.p.children("Closed")
+        : h.div(
+            h.button.on("click", Message.AskedToClose()).children("Close"),
+            Leaving(h, {
+              props: { closing: dialog === "closing" },
+              onEmit: { Closed: () => Message.Closed(), Stayed: () => Message.Stayed() },
+              view: ({ asking, discard }) =>
+                h.div(form(h), asking ? discard(h.button).children("Discard") : null)
+            })
+          )
   })
 
 it.effect("stops a form without the plug-in under a leave warning, and names the plug-in", () =>

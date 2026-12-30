@@ -1,4 +1,4 @@
-import { Predicate, Redacted, Result, Schema, type SchemaAST as AST, SchemaIssue } from "effect"
+import { Predicate, Redacted, Result, Schema, type SchemaAST as AST, type SchemaIssue } from "effect"
 import { isDeclared } from "./meta.ts"
 import type { WrittenText } from "./messages.ts"
 import { child, contains, get, isIndex, remove, segments, set } from "./path.ts"

@@ -24,5 +24,5 @@ export const checked = <Tag extends string>(
   // SAFETY: a control has a `blur`, whatever its element is.
   const input: View.Part<"input", []> = control as never
   // SAFETY: it is still the control of the same element.
-  return form.part(input, (b) => b.on("blur", asks(leftWith(form.tools), path))) as never
+  return form.own.part(input, (b) => b.on("blur", asks(leftWith(form.tools), path))) as never
 }

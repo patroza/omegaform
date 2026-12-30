@@ -14,4 +14,4 @@ export const restart: Step<undefined> = (state, _, { again }) => ({ model: again
  * by mistake and lose their input.
  */
 export const reset = (form: Any): View.Part<"button", []> =>
-  form.part("button", (b) => b.attr("type", "button").on("click", asks(restart)))
+  form.own.part("button", (b) => b.attr("type", "button").on("click", asks(restart)))

@@ -27,7 +27,7 @@ export const keyOf = (issue: SchemaIssue.Issue): Said => {
   }
   if (!Predicate.isTagged(issue, "Filter")) return ["validation.not_a_valid", {}]
   const { id, payload } = filterMeta(issue.filter)
-  const input = String(issue.input ?? "").length
+  const input = Predicate.isString(issue.input) ? issue.input.length : 0
   const isTooShort = id === "effect/schema/isBetweenLength" && input < Number(payload["minimum"])
   if (id === "effect/schema/isMinLength" || isTooShort) {
     const minLength = Number(payload["minLength"] ?? payload["minimum"])

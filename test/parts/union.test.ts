@@ -27,7 +27,9 @@ const Request = Schema.Struct({
       times: Schema.Array(Schema.Struct({ at: Schema.NonEmptyString }))
     })
   ])
-})
+}).check(
+  Schema.makeFilter(({ city, name }) => city !== "Rome" || { path: ["city"], issue: `${name} has no branch in Rome` })
+)
 const RequestForm = make("RequestForm", Request)
 
 type Text =
@@ -148,10 +150,10 @@ layer(TestHost.layer())((it) => {
       yield* play.type(box("name"), "A")
       yield* play.type(box("name"), "Ad")
       assert.deepStrictEqual(yield* taken, ["name", "name"])
-      yield* play.type(box("city"), "Rome")
+      yield* play.type(box("city"), "Bern")
       assert.deepStrictEqual(yield* taken, ["city"])
       yield* play.type(box("name"), "")
-      yield* play.expect(box("city")).toHaveValue("Rome")
+      yield* play.expect(box("city")).toHaveValue("Bern")
       yield* taken
       yield* play.click(button("Send"))
       assert.deepStrictEqual(yield* taken, ["name"])
@@ -159,5 +161,18 @@ layer(TestHost.layer())((it) => {
       assert.deepStrictEqual(yield* taken, ["city"])
       yield* play.type(box("name"), "Ada")
       yield* play.expect(error("name")).toHaveText("")
+    }))
+
+  it.effect("draws a kept field again when only the words of its error change", () =>
+    Effect.gen(function*() {
+      const play = yield* open
+      yield* play.type(box("name"), "Ada")
+      yield* play.type(box("city"), "Rome")
+      yield* play.change(contact, "Email")
+      yield* play.type(box("contact.address"), "ada@example.com")
+      yield* play.click(button("Send"))
+      yield* play.expect(error("city")).toHaveText("Ada has no branch in Rome")
+      yield* play.type(box("name"), "Bob")
+      yield* play.expect(error("city")).toHaveText("Bob has no branch in Rome")
     }))
 })

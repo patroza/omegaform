@@ -97,7 +97,7 @@ export const rows = <const P extends string>(form: Any, path: P) => ({
     key: String(key),
     index,
     path: `${path}.${index}`,
-    remove: form.part("button", (b) => b.attr("type", "button").on("click", asks(removed, { path, index })))
+    remove: form.own.part("button", (b) => b.attr("type", "button").on("click", asks(removed, { path, index })))
   })),
-  add: form.part("button", (b) => b.attr("type", "button").on("click", asks(added(form), path)))
+  add: form.own.part("button", (b) => b.attr("type", "button").on("click", asks(added(form), path)))
 })
