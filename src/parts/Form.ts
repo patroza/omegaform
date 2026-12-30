@@ -35,15 +35,19 @@ export { Rejected } from "../form/rejected.ts"
 export const TypeId = "~OmegaForm/Form" as const
 export type TypeId = typeof TypeId
 
+/** What a form is made of, for the `with…` functions. */
+interface Specified {
+  readonly [TypeId]: core.Spec<unknown>
+}
+
 /** A form: an Effect UI component that holds the values, checks them on submit and focuses the first error. */
-export interface Form<T, E, Has extends string = never, R = never> extends Pipeable {
+export interface Form<T, E, Has extends string = never, R = never> extends Specified, Pipeable {
   <M>(h: Html.H<M>, options: {
     readonly key?: string
     readonly props?: { readonly initial?: Initial<E> | undefined }
     readonly onEmit?: { readonly Submitted: (event: { readonly value: T }) => M }
     readonly view: (form: View<T, E, Has>) => UiView.Content<M>
   }): UiView.Content<M, R>
-  readonly [TypeId]: core.Spec<any>
   readonly "~Has"?: (_: never) => Has
 }
 
@@ -63,7 +67,7 @@ export declare namespace View {
 
 // SAFETY: the types of a form come from its schema and its `with…` functions, which each say what they return.
 /** The form of `spec`. */
-const fromSpec = (spec: core.Spec<any>): never => Object.assign(core.make(spec), { [TypeId]: spec }) as never
+const fromSpec = (spec: core.Spec<unknown>): never => Object.assign(core.make(spec), { [TypeId]: spec }) as never
 
 /**
  * Creates a form from a name and a Schema.
@@ -101,8 +105,10 @@ export const withSave: {
     self: Form<T, E, Has, R>,
     save: (value: T) => Command.Unmatched<A, { readonly errors: ReadonlyArray<Rejection> }, R2, "Effect">
   ): Form<T, E, Has | "Form.withSave", R | R2>
-} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, save: (value: any) => any) =>
-  fromSpec({ ...spec, plugin: saving(save), issues: refusals }))
+} = dual(2, (
+  { [TypeId]: spec }: Specified,
+  save: (value: never) => Command.Unmatched<unknown, { readonly errors: ReadonlyArray<Rejection> }, unknown, "Effect">
+) => fromSpec({ ...spec, plugin: saving(save), issues: refusals }))
 
 /**
  * Gives the form the texts of its errors.
@@ -117,7 +123,7 @@ export const withMessages: {
     self: Form<T, E, Has, R>,
     messages: Messages
   ): Form<T, E, Has | "Form.withMessages", R>
-} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, messages: Messages) => fromSpec({ ...spec, messages }))
+} = dual(2, ({ [TypeId]: spec }: Specified, messages: Messages) => fromSpec({ ...spec, messages }))
 
 /**
  * Gives the control of each field an id of your own, for a page whose links, styles or scripts know the ids.
@@ -139,8 +145,7 @@ export const withMessages: {
 export const withIds: {
   (idOf: (path: string) => string): <T, E, Has extends string, R>(self: Form<T, E, Has, R>) => Form<T, E, Has, R>
   <T, E, Has extends string, R>(self: Form<T, E, Has, R>, idOf: (path: string) => string): Form<T, E, Has, R>
-} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, idOf: (path: string) => string) =>
-  fromSpec({ ...spec, idOf }))
+} = dual(2, ({ [TypeId]: spec }: Specified, idOf: (path: string) => string) => fromSpec({ ...spec, idOf }))
 
 /**
  * Asks before unsaved changes are lost, for a form inside `Leaving`.

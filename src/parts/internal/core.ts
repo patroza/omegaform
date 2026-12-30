@@ -45,7 +45,7 @@ export interface Tools {
 /** What a small form is made of. Every `Form.with…` function changes one part of it. */
 export interface Spec<R = never> {
   readonly name: string
-  readonly schema: Schema.Codec<any, any>
+  readonly schema: Schema.Codec<unknown, unknown>
   readonly plugin?: AnyPlugin<Plain, PlainProps, never, R>
   /** The values the form starts from. */
   readonly fills?: (ast: AST.AST, initial: PlainProps["initial"]) => PlainProps["initial"]
