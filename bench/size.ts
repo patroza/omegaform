@@ -82,10 +82,10 @@ export const entries = {
     )
   },
   // Both checked by the server.
-  "script of a form": { uses: ["script"], limit: [957, 971], code: script + none },
+  "script of a form": { uses: ["script"], limit: [1018, 1031], code: script + none },
   "posted form": {
     uses: ["posted", "script", "text", "save"],
-    limit: [2235, 3672],
+    limit: [2297, 3735],
     code: `${script}
 import * as Field from "#src/parts/Field.ts"
 import * as Form from "#src/parts/Form.ts"

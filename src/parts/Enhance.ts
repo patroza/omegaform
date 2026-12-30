@@ -14,11 +14,15 @@ import type { Refused } from "./internal/answer.ts"
 
 const attribute = "data-omega-form"
 
-/** What the page says about a control, in the order it is read. */
-const describe = (control: Element) => {
-  const ids = ["hint", "error", "tip"].map((part) => `${control.id}-${part}`).filter((id) => document.getElementById(id))
+/** Adds or removes the error among what describes a control, in the order it is read: the tip comes last. */
+const describe = (control: Element, isWrong: boolean) => {
+  const [error, tip] = [`${control.id}-error`, `${control.id}-tip`]
+  const ids = (control.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id !== "" && id !== error)
+  if (isWrong) ids.splice(ids.includes(tip) ? ids.indexOf(tip) : ids.length, 0, error)
   if (ids.length > 0) control.setAttribute("aria-describedby", ids.join(" "))
   else control.removeAttribute("aria-describedby")
+  if (isWrong) control.setAttribute("aria-invalid", "true")
+  else control.removeAttribute("aria-invalid")
 }
 
 const controlsOf = (form: HTMLFormElement) =>
@@ -27,11 +31,7 @@ const controlsOf = (form: HTMLFormElement) =>
 const clear = (form: HTMLFormElement) => {
   form.querySelectorAll(`[${attribute}=error]`).forEach((error) => error.remove())
   form.querySelector("[role=alert]")?.replaceChildren()
-  for (const control of controlsOf(form)) {
-    if (!control.hasAttribute("aria-invalid")) continue
-    control.removeAttribute("aria-invalid")
-    describe(control)
-  }
+  for (const control of controlsOf(form)) if (control.hasAttribute("aria-invalid")) describe(control, false)
 }
 
 /** Shows an error as the server's page does, so both look and read the same. */
@@ -47,11 +47,11 @@ const show = (form: HTMLFormElement, errors: ReadonlyArray<Refused>) => {
       const error = document.createElement("p")
       error.id = `${control.id}-error`
       error.setAttribute(attribute, "error")
+      error.className = form.dataset["errorClass"] ?? ""
       error.textContent = message
       const around = control.closest(`[${attribute}=field] > div`) ?? control
       around.after(error)
-      control.setAttribute("aria-invalid", "true")
-      describe(control)
+      describe(control, true)
     }
   }
   const first = controls.find((control) => control.hasAttribute("aria-invalid"))
@@ -63,7 +63,11 @@ const show = (form: HTMLFormElement, errors: ReadonlyArray<Refused>) => {
     if (!alert.isConnected) form.prepend(alert)
     if (first === undefined) alert.focus()
   }
-  if (first instanceof HTMLElement) first.focus()
+  if (!(first instanceof HTMLElement)) return
+  // As the browser says it for its own checks: the page may open the part the control is in.
+  first.dispatchEvent(new Event("invalid"))
+  first.focus()
+  if (document.activeElement !== first) requestAnimationFrame(() => first.focus())
 }
 
 const isRefusal = (answer: object): answer is { readonly errors: ReadonlyArray<Refused> } =>
@@ -110,7 +114,7 @@ const submit = async (form: HTMLFormElement, button: HTMLElement | null) => {
     show(form, answer)
   } catch {
     mark(form, false)
-    const { failed } = form.dataset
+    const failed = form.dataset["failed"]
     if (failed === undefined) HTMLFormElement.prototype.submit.call(form)
     else show(form, [{ path: "", message: failed }])
   }
@@ -118,6 +122,9 @@ const submit = async (form: HTMLFormElement, button: HTMLElement | null) => {
 
 /**
  * Sends every `Posted` form of the page without leaving it, also one that appears later. Call it once.
+ *
+ * The first control with an error gets an `invalid` event before the focus, so a page can open the step that it is in.
+ * `data-error-class` on the form is the class of its errors.
  *
  * While a form sends, its button is busy and keeps the focus, and another submit does nothing. When no answer comes the
  * form shows its `data-failed` text. Without that text the browser posts the form by itself.

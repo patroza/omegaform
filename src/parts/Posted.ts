@@ -41,7 +41,11 @@ const Props = Schema.Struct({
  * @category constructors
  */
 export const make = <S extends { readonly Type: unknown; readonly Encoded: unknown }>(
-  name: string
+  name: string,
+  options: {
+    /** The id of the control of each field, for a page whose links, styles or scripts know the ids. */
+    readonly idOf?: (path: string) => string
+  } = {}
 ): Posted<S["Type"], S["Encoded"]> =>
   // SAFETY: the types of the form come from its schema.
   Html.component({ name, props: Props, model: Schema.Unknown, message: Message, restore: false }).make({
@@ -68,7 +72,7 @@ export const make = <S extends { readonly Type: unknown; readonly Encoded: unkno
         own: { ...p, part },
         issues: errors,
         messages: (issue: { readonly message: string }) => issue.message,
-        idOf: (path: string) => p.id("field", path),
+        idOf: options.idOf ?? ((path: string) => p.id("field", path)),
         values,
         isDirty: false,
         isSubmitted: errors.length > 0
