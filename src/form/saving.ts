@@ -1,6 +1,7 @@
 import { Effect, Option } from "effect"
 import { Command, Component, Renderer, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
+import type { ErrorKey, Params } from "../core/trans.ts"
 import {
   asks,
   type Focus,
@@ -18,8 +19,8 @@ export interface Rejection {
   readonly path: string
   /** What people read, unless `trans` has a text for `key`. */
   readonly message: string
-  readonly key?: `${string}.${string}`
-  readonly params?: Readonly<Record<string, string | number>>
+  readonly key?: ErrorKey
+  readonly params?: Params
 }
 
 interface Saving {

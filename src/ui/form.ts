@@ -33,7 +33,7 @@ import {
   saved,
   unfilled
 } from "../core/state.ts"
-import { isErrorKey, mergeTrans, resolveTrans, type Trans, type TransInput } from "../core/trans.ts"
+import { mergeTrans, resolveTrans, type Trans, type TransInput } from "../core/trans.ts"
 import {
   errorsOnPage,
   type Filled,
@@ -44,6 +44,7 @@ import {
   withoutUnfilled
 } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
+import { Rejected } from "../form/rejected.ts"
 import { type FollowOptions, followWith, isWaiting } from "../form/follow.ts"
 import {
   asks,
@@ -75,34 +76,7 @@ import { fieldReaderFor, messagesByPath, type Removed, RowsToAdd, type Shared, t
 import { type FieldPart, fieldPartFor } from "./field-part.ts"
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
 
-const Errors = Schema.Array(Schema.Struct({
-  path: Schema.String,
-  /** What people read, unless `trans` has a text for `key`. */
-  message: Schema.String,
-  /** Looked up in `trans`, for a form in several languages, such as `signup.errors.taken`. */
-  key: Schema.optionalKey(Schema.String.pipe(Schema.refine(isErrorKey))),
-  /** The values the translation puts in its text. */
-  params: Schema.optionalKey(Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite])))
-}))
-
-/**
- * The error `save` fails with when the server rejects the values. An error with a field path is shown on that field
- * until the field or an enclosing list or struct changes. For example, adding a row to a list hides the errors in all
- * its rows. An empty path applies to the whole form and appears only in `Errors`.
- *
- * @example
- * ```ts
- * new OmegaForm.Rejected({
- *   errors: [
- *     { path: "", message: "Your account was not created" },
- *     { path: "people.0.email", message: "This address already has an account", key: "signup.errors.taken" }
- *   ]
- * })
- * ```
- */
-export class Rejected extends Schema.TaggedError<Rejected, { readonly brand: unique symbol }>()("OmegaForm.Rejected", {
-  errors: Errors
-}) {}
+export { Rejected } from "../form/rejected.ts"
 
 export type SaveWith<T, A, R> = (value: T) => Command.Unmatched<A, Rejected, R, "Effect">
 

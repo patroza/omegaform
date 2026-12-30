@@ -35,7 +35,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./oxlint": "./src/oxlint/index.ts",
-    "./omega-form.css": "./src/ui/omega-form.css"
+    "./omega-form.css": "./src/ui/omega-form.css",
+    "./*": "./src/parts/*.ts"
   },
   "publishConfig": {
     "access": "public",
@@ -51,7 +52,11 @@
         "types": "./dist/package/oxlint/index.d.ts",
         "default": "./dist/package/oxlint/index.js"
       },
-      "./omega-form.css": "./dist/package/ui/omega-form.css"
+      "./omega-form.css": "./dist/package/ui/omega-form.css",
+      "./*": {
+        "types": "./dist/package/parts/*.d.ts",
+        "default": "./dist/package/parts/*.js"
+      }
     }
   },
   "scripts": {
