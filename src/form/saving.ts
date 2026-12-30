@@ -163,14 +163,14 @@ export const savingWith = <S extends Session, P, Rp, R>(
 export const refusedBefore = <S extends Session, P, Rp>(
   rejectedBy: (props: P) => ReadonlyArray<Rejection>
 ): Plugin<S, P, Rp> =>
-(self) => ({
-  ...self,
-  begin: (props) => {
-    const more = self.begin(props)
-    const rejected = rejectedBy(props)
-    return rejected.length === 0 ? more : saving.put({ more }, { rejected }).more
-  }
-})
+  (self) => ({
+    ...self,
+    begin: (props) => {
+      const more = self.begin(props)
+      const rejected = rejectedBy(props)
+      return rejected.length === 0 ? more : saving.put({ more }, { rejected }).more
+    }
+  })
 
 /** The submit button. It keeps the focus while saving, so it is never `disabled`. */
 export const submitPart = (

@@ -564,12 +564,12 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   const saves: FullPlugin<R> = save === undefined
     ? identity
     : savingWith<Kept, AnyProps, Report, R>({
-      save,
-      saved: (session, sent) => ({ ...session, state: saved(session.state, sent) }),
-      focusRefused: (hasErrors, collected) =>
-        FocusRejected.make({ summary: hasErrors ? summaryOf(collected) : undefined }),
-      ...follow?.saving
-    })
+        save,
+        saved: (session, sent) => ({ ...session, state: saved(session.state, sent) }),
+        focusRefused: (hasErrors, collected) =>
+          FocusRejected.make({ summary: hasErrors ? summaryOf(collected) : undefined }),
+        ...follow?.saving
+      })
 
   const fromPosted: FullPlugin = (self) => ({
     ...self,
