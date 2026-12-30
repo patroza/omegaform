@@ -24,16 +24,18 @@ export const union = <T, E, Has extends string, const P extends Path<E>>(
   path: P & Tagged<E, P>,
   labels: { readonly [Name in Tag<E, P>]: string }
 ): Union<Tag<E, P>> => {
+  const at = child(path, "_tag")
+  const issues = form.issues.flatMap((one) => one.path === path || one.path === at ? [{ ...one, path: at }] : [])
+  // The label, a link to the error and the control share the id of the whole union.
+  const whole = { ...form, idOf: () => form.idOf(path), issues }
   // SAFETY: `path` holds a union with a `_tag`, so the tag has a path too.
-  const own: Field<Tag<E, P>> = field(form, child(path, "_tag") as never) as never
-  const issues = form.issues.filter((one) => one.path === path || one.path === own.path)
-  const said = { ...own, id: form.idOf(path), issues }
+  const own: Field<Tag<E, P>> = field(whole, at as never) as never
   // SAFETY: the keys of `labels` are the tags, by its type.
   const named: ReadonlyArray<Option<Tag<E, P>>> = Object.entries(labels)
     .map(([value, label]) => ({ value, label })) as never
   return {
     tag: named.find(({ value }) => value === own.value)?.value,
-    field: said,
+    field: own,
     options: named.map(({ label, value }) => ({ key: value, label, isChosen: own.value === value }))
   }
 }

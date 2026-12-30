@@ -1,4 +1,4 @@
-import { assert, layer } from "@effect/vitest"
+import { assert, it, layer } from "@effect/vitest"
 import { Effect, Layer, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
@@ -201,12 +201,12 @@ layer(Layer.merge(TestHost.layer(), SaveOrder.layer))((it) => {
       yield* play.expect(box("Name")).toHaveAttribute("id", "contact-name")
       yield* play.expect(HtmlLocator.role("link", { name: "Name" })).toHaveAttribute("href", "#contact-name")
     }))
-
-  it.effect("is drawn on the server, and posts until the code runs", () =>
-    Effect.gen(function*() {
-      const { failures, html } = yield* HtmlServer.renderToHtml(OrderPage, {})
-      assert.deepStrictEqual(failures, [])
-      assert.match(html, /<form[^>]*method="post"/)
-      assert.match(html, /value="Ada"/)
-    }))
 })
+
+it.effect("is drawn on the server, and posts until the code runs", () =>
+  Effect.gen(function*() {
+    const { failures, html } = yield* HtmlServer.renderToHtml(OrderPage, {})
+    assert.deepStrictEqual(failures, [])
+    assert.match(html, /<form[^>]*method="post"/)
+    assert.match(html, /value="Ada"/)
+  }).pipe(Effect.provide(SaveOrder.layer)))

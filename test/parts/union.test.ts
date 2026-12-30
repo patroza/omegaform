@@ -135,6 +135,7 @@ layer(TestHost.layer())((it) => {
       yield* play.type(box("extra.code"), "")
       yield* play.click(button("Send"))
       yield* play.expect(Locator.attr("data-omega-form", "error")).toHaveText("Enter a value")
+      yield* play.expect(contact).toHaveAttribute("aria-invalid", "true")
       yield* play.expect(error("extra.code")).toHaveText("Enter a value")
       yield* play.change(contact, "Email")
       yield* play.type(box("contact.address"), "a")
