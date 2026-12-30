@@ -77,9 +77,13 @@ export interface PartOf {
     given: GivenOptions,
     field: { readonly label: string; readonly value: unknown; readonly trans: Trans | undefined }
   ) => FieldExtras
-  readonly pending?: (held: unknown) => Pending | undefined
+  readonly pending?: (field: { readonly value: unknown }) => Pending | undefined
   /** The messages for what isn't a value yet. */
-  readonly messages?: Readonly<Record<string, unknown>>
+  readonly messages?: {
+    readonly pendingNumber?: (text: string) => typeof InputMessage.Type
+    readonly pendingTime?: (text: string) => typeof InputMessage.Type
+    readonly pendingDate?: (parts: DateParts) => typeof InputMessage.Type
+  }
 }
 
 type SmallInputs = Readonly<Record<string, AnyRenderer & PartOf>>
@@ -118,18 +122,18 @@ export interface FieldsPart {
   readonly field: typeof fieldPartFor
 }
 
-export interface ShapesPart {
-  readonly shapes: Engine
+export interface UnionsPart {
+  readonly engine: Engine
   readonly tag: typeof tagAt
 }
 
-/** The parts besides the controls. A form has `Errors`, `Status`, `field`, `array` and `tag` only when it names them. */
+/** The parts besides the controls. A form has `Errors`, `Status`, `field`, `array` and `tag` when it names them. */
 export interface SmallParts {
   readonly errors?: ErrorsPart
   readonly status?: StatusPart
   readonly fields?: FieldsPart
   readonly rows?: RowsPart
-  readonly shapes?: ShapesPart
+  readonly unions?: UnionsPart
 }
 
 export interface SmallSetup<P extends SmallParts> {
@@ -150,7 +154,7 @@ export type SmallFormParts<T, E, P extends SmallParts> =
   & Pick<FormParts<T, E>, "root" | "submit" | "reset" | "values" | "isDirty" | "isValid" | "submitted" | "saving">
   & (P extends { readonly fields: FieldsPart } ? Pick<FormParts<T, E>, "field"> : unknown)
   & (P extends { readonly rows: RowsPart } ? Pick<FormParts<T, E>, "array"> : unknown)
-  & (P extends { readonly shapes: ShapesPart } ? Pick<FormParts<T, E>, "tag"> : unknown)
+  & (P extends { readonly unions: UnionsPart } ? Pick<FormParts<T, E>, "tag"> : unknown)
 
 export const SmallMessage = UiSchema.TaggedEnum({
   ChangedField: { path: Schema.String, value: Schema.Unknown },
@@ -184,7 +188,7 @@ const FocusFirst = Command.make("OmegaForm.focusFirst", {}, () => afterSave(Form
 
 const engineOf = ({ inputs, parts }: SmallSetup<SmallParts>): Engine => {
   const controls = Object.values(inputs)
-  return parts.shapes?.shapes
+  return parts.unions?.engine
     ?? parts.rows?.engine
     ?? controls.find(({ engine }) => engine !== undefined)?.engine
     ?? smallEngine([...new Set(controls.flatMap(({ knows }) => knows ?? []))])
@@ -244,7 +248,7 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
   })
 
   // SAFETY: `result` is what `save` succeeded with. Without `save`, `A` is `T`.
-  const submitted = (result: unknown) => Events.Submitted({ value: result as A })
+  const submitted = ({ result }: { readonly result: unknown }) => Events.Submitted({ value: result as A })
 
   const restarted = ({ session, starts }: typeof SmallModel.Type) => ({
     session: { state: engine.reset(session.state), shown: [], isValid: undefined },
@@ -325,8 +329,9 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
             ? next.run(FormFocusInvalid.make({ ref: Root }))
             : next.run(parts.errors.focus.make({ summary: summaryOf($.collected) }))
         }
-        if (save === undefined) return next.emit(submitted(value.value))
-        return $.evolve({ session, saving: true, sent: session.state, rejected: [], refused: false, removed: undefined })
+        if (save === undefined) return next.emit(submitted({ result: value.value }))
+        const sending = { session, saving: true, sent: session.state, rejected: [], refused: false, removed: undefined }
+        return $.evolve(sending)
           .run(FocusSubmit.make().pipe(Command.map(() => SmallMessage.ShownSaving({ value: value.value }))))
       },
       // Saves only now, so even an immediate refusal finds the focus on the button.
@@ -342,7 +347,7 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
           saving: false,
           sent: undefined,
           session: sent === undefined ? session : { ...session, state: saved(session.state, sent) }
-        }).emit(submitted(result))
+        }).emit(submitted({ result }))
       },
       Refused: ($, { errors }) => {
         const refused = $.model.sent !== undefined
@@ -350,7 +355,9 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
         const next = $.evolve({ saving: false, sent: undefined, rejected, refused })
         return parts.errors === undefined
           ? next.run(FocusFirst.make())
-          : next.run(parts.errors.focusRejected.make({ summary: rejected.length > 0 ? summaryOf($.collected) : undefined }))
+          : next.run(
+              parts.errors.focusRejected.make({ summary: rejected.length > 0 ? summaryOf($.collected) : undefined })
+            )
       },
       ClickedReset: ($) => $.evolve(restarted($.model)),
       DiscardedChanges: ($) => $.props.askBeforeLeaving === false ? $.model : $.evolve(restarted($.model))
@@ -375,11 +382,11 @@ export const smallFormFor = <const Name extends string, T, E, A, R, P extends Sm
         added: (path) => SmallMessage.AddedRow({ path }),
         removed: (path) => SmallMessage.RemovedRow({ path })
       }, form.summary ?? p.id("rows"))
-      const tag = parts.shapes && ((path = "") => {
+      const tag = parts.unions && ((path = "") => {
         const index = indexPath(state.rowKeys, path)
-        return index === undefined ? null : parts.shapes?.tag(root, state.draft, index)
+        return index === undefined ? null : parts.unions?.tag(root, state.draft, index)
       })
-      // SAFETY: `field`, `array` and `tag` are there when `P` has their parts, and the core gives the draft the schema's shape.
+      // SAFETY: `field`, `array` and `tag` are there when `P` has their parts, and the draft has the schema's shape.
       return {
         root: postedByDefault(
           p.part("form", (b) => b.ref(Root).attr("novalidate", "").on("submit", SmallMessage.SubmittedForm()))
@@ -423,8 +430,8 @@ export const smallInputFor = <const Name extends string, T, E, A, R, Reg>(
   wrapper: Wrapper,
   classes: Classes
 ) => {
-  // SAFETY: the compiler matched the renderer with the path, and `Field` says the draft may hold another type.
   const partFor = (kind: string, path: string) => {
+    // SAFETY: `registry` is one of `SmallInputs`; only its names are lost with its own type.
     const found = (registry as SmallInputs)[kind]
     if (found === undefined) throw new Error(`OmegaForm ${name}: "${path}" needs an input this form doesn't name: "${kind}"`)
     return found
@@ -482,7 +489,7 @@ export const smallInputFor = <const Name extends string, T, E, A, R, Reg>(
         ...extras,
         pendingText: undefined,
         pendingParts: undefined,
-        ...pending?.(field.value),
+        ...pending?.(field),
         ...messages,
         labelId,
         change: (value) => InputMessage.Changed({ value }),

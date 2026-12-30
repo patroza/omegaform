@@ -151,11 +151,11 @@ describe("a small form refuses, by the name of the part, a schema it can't read"
     list: [Schema.Array(Schema.String), "rows: OmegaForm.part.rows"],
     union: [
       Schema.Union([Schema.TaggedStruct("A", { a: Schema.String }), Schema.TaggedStruct("B", { b: Schema.String })]),
-      "shapes: OmegaForm.part.shapes"
+      "unions: OmegaForm.part.unions"
     ],
-    mix: [Schema.Union([Schema.String, Schema.Finite]), "shapes: OmegaForm.part.shapes"],
-    record: [Schema.Record(Schema.String, Schema.String), "shapes: OmegaForm.part.shapes"],
-    secret: [Schema.Redacted(Schema.String), "shapes: OmegaForm.part.shapes"]
+    mix: [Schema.Union([Schema.String, Schema.Finite]), "unions: OmegaForm.part.unions"],
+    record: [Schema.Record(Schema.String, Schema.String), "unions: OmegaForm.part.unions"],
+    secret: [Schema.Redacted(Schema.String), "unions: OmegaForm.part.unions"]
   } as const
   for (const [name, [schema, part]] of Object.entries(cases)) {
     it(name, () => {

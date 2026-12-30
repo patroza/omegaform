@@ -82,7 +82,7 @@ const parts = {
   email: "`email: OmegaForm.part.email`",
   list: "`rows: OmegaForm.part.rows` or `checkboxes: OmegaForm.part.checkboxes`",
   number: "`number: OmegaForm.part.number`",
-  other: "`shapes: OmegaForm.part.shapes`"
+  other: "`unions: OmegaForm.part.unions`"
 }
 
 const isNullish = ({ ast }: End) => AST.isNull(ast) || AST.isUndefined(ast)
@@ -142,7 +142,10 @@ const describeWith = (known: ReadonlyArray<Knows>): Engine["describe"] => (schem
   return describe(schema.ast, "")
 }
 
-const emptyByType = (node: Node): unknown => node.type === "string" ? "" : node.type === "boolean" ? false : absent
+const emptyByType = (node: Node): unknown => {
+  if (node.type === "string") return ""
+  return node.type === "boolean" ? false : absent
+}
 
 const fresh = (node: Node): unknown => {
   const declared = declaredDefault(node)
@@ -259,6 +262,5 @@ export const smallEngine = (known: ReadonlyArray<Knows>): Engine => ({
   reset: ({ baseline }) => startFrom(baseline),
   issuesFor: issuesWith(known),
   values: (draft) => draft,
-  format: formatWith(Object.assign({}, englishText, ...known.map(({ english }) => english)))
+  format: formatWith(known.reduce<English>((all, { english }) => Object.assign(all, english), { ...englishText }))
 })
-

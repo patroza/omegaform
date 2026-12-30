@@ -160,8 +160,8 @@ const dateText = ({ filter, input }: SchemaIssue.Filter): IssueText | undefined 
 // A custom check can supply a message on the inner issue.
 const checkMessage = (issue: SchemaIssue.Filter, context: Context): IssueText | undefined =>
   (Array.isArray(issue.input) ? listText(issue, issue.input.length) : lengthText(issue))
-    ?? numberText(issue, shown(issue.input, context))
-    ?? dateText(issue)
+  ?? numberText(issue, shown(issue.input, context))
+  ?? dateText(issue)
 
 const leafMessage = (issue: SchemaIssue.Leaf, path: string, context: Context): IssueText => {
   const { nodeAt } = context

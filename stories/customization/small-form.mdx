@@ -59,10 +59,10 @@ Measured with `pnpm build && node bench/size.ts`, gzipped, on a page that alread
 | \`Status\` | \`status: part.status\` |
 | The value, label and errors of a field in the \`view\`, \`field\` | \`fields: part.fields\` |
 | Rows, \`array\` | \`rows: part.rows\` |
-| Unions with \`tag\`, a \`Schema.Redacted\`, tuples, records | \`shapes: part.shapes\` |
+| Unions with \`tag\`, a \`Schema.Redacted\`, tuples, records | \`unions: part.unions\` |
 `}</Markdown>
 
-`checkboxes`, `date`, `rows` and `shapes` bring the code that reads every schema: after the first of them, the others cost little.
+`checkboxes`, `date`, `rows` and `unions` bring the code that reads every schema: after the first of them, the others cost little.
 
 An input of your own goes in `inputs` as it is. One for a number, a list to choose from or a date also needs what the form has to know about that type: `rating: part.numeric(stars)`, `part.choice(cards)`, `part.choices(tags)` or `part.dated(calendar)`.
 

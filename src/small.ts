@@ -29,6 +29,7 @@ const componentsFor = <const Name extends string, T, E, A, R, Reg, P extends Sma
   const made = smallFormFor(name, schema, options, setup)
   // SAFETY: fields, `Errors` and `Status` only read what the form shares, the same with any parts and in both forms.
   const read: MadeSmall<Name, T, E, A, R> = made as never
+  // SAFETY: as above.
   const full: Made<Name, T, E, A, R> = made as never
   return {
     /** The schema given to `make`. */
@@ -66,8 +67,8 @@ type MakeOptions = {
 
 export interface SmallMake<Reg, P extends SmallParts> {
   /**
-   * Creates the components for a form that saves on its own, as `OmegaForm.make`. It throws when the schema needs a part
-   * that isn't named, and says which one.
+   * Creates the components for a form that saves on its own, as `OmegaForm.make`. It throws when the schema needs a
+   * part that isn't named, and says which one.
    */
   <const Name extends string, T, E, A, R>(
     name: Name,

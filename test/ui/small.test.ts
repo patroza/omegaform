@@ -9,7 +9,13 @@ import { OmegaForm } from "../../src/index.ts"
 const { part } = OmegaForm
 
 const smallForm = OmegaForm.small({
-  inputs: { string: part.text, textarea: part.textarea, number: part.number, boolean: part.checkbox, radio: part.radio },
+  inputs: {
+    string: part.text,
+    textarea: part.textarea,
+    number: part.number,
+    boolean: part.checkbox,
+    radio: part.radio
+  },
   errors: part.errors,
   status: part.status,
   fields: part.fields

@@ -24,7 +24,7 @@ import { selectInput } from "./inputs/select.ts"
 import { timeInput } from "./inputs/time.ts"
 import { InputMessage, type Renderer } from "./renderer.ts"
 import { rowPartsFor } from "./rows.ts"
-import type { ErrorsPart, FieldsPart, PartOf, RowsPart, ShapesPart, StatusPart } from "./small.ts"
+import type { ErrorsPart, FieldsPart, PartOf, RowsPart, StatusPart, UnionsPart } from "./small.ts"
 import { statusFor } from "./status.ts"
 
 export {
@@ -63,12 +63,15 @@ const numberParts: PartOf = {
           }
         }
       : {},
-  pending: (held) => isPendingNumber(held) ? { value: undefined, pendingText: held.text } : undefined,
+  pending: ({ value }) => isPendingNumber(value) ? { value: undefined, pendingText: value.text } : undefined,
   messages: { pendingNumber: (text: string) => InputMessage.Changed({ value: pendingNumber(text) }) }
 }
 
 /** What a renderer of your own needs to edit a number: `number: OmegaForm.part.numeric(stars)`. */
-export const numeric = <V extends number>(renderer: Renderer<V>): Renderer<V> & PartOf => ({ ...numberParts, ...renderer })
+export const numeric = <V extends number>(renderer: Renderer<V>): Renderer<V> & PartOf => ({
+  ...numberParts,
+  ...renderer
+})
 
 /** A number with its buttons, for `number`. */
 export const number = numeric(numberInput)
@@ -112,7 +115,7 @@ const dateParts: PartOf = {
       year: trans?.("form.year") ?? "Year"
     }
   }),
-  pending: (held) =>
+  pending: ({ value: held }) =>
     isPendingDate(held)
       ? { value: undefined, pendingParts: held.parts }
       : isPendingTime(held) ? { value: undefined, pendingText: held.text } : undefined,
@@ -184,4 +187,4 @@ export const rows: RowsPart = {
 }
 
 /** Every schema `OmegaForm.make` reads: unions, with `tag` in the `view` of the form, secrets, tuples and records. */
-export const shapes: ShapesPart = { shapes: fullEngine, tag: tagAt }
+export const unions: UnionsPart = { engine: fullEngine, tag: tagAt }
