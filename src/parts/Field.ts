@@ -107,7 +107,7 @@ export const text: {
  * @category parts
  */
 export const textWith = <T, E, Has extends string>(form: View<T, E, Has> & View.Any<"Form.withMessages">) =>
-(
-  path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
-  options: Options
-): UiView.Content<never> => text(form, path, options)
+  (
+    path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
+    options: Options
+  ): UiView.Content<never> => text(form, path, options)
