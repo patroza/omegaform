@@ -44,7 +44,7 @@ import {
   withoutUnfilled
 } from "../core/unfilled.ts"
 import { formatIssue, issuesFor, type ValidationIssue } from "../core/validate.ts"
-import { followWith, isWaiting } from "../form/follow.ts"
+import { type FollowOptions, followWith, isWaiting } from "../form/follow.ts"
 import {
   asks,
   type FormComponent,
@@ -574,18 +574,17 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     model: again(model, clearSession(root, model.session))
   })
 
-  const follow = followInitial === false
-    ? undefined
-    : followWith<Kept, AnyProps, Report>({
-        restart: (session, { initial }) => followSession(root, session, initial),
-        isBaseline: ({ state }, { initial }) => isBaseline(root, state, initial),
-        isStart: ({ state }, { initial }) => isStart(root, state, initial),
-        answer: ({ result, value }) => {
-          if (!Predicate.isFunction(followInitial)) return undefined
-          // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
-          return followInitial(result as A, value as T)
-        }
-    })
+  const following: FollowOptions<Kept> = {
+    restart: (session, { initial }) => followSession(root, session, initial),
+    isBaseline: ({ state }, { initial }) => isBaseline(root, state, initial),
+    isStart: ({ state }, { initial }) => isStart(root, state, initial),
+    answer: ({ result, value }) => {
+      if (!Predicate.isFunction(followInitial)) return undefined
+      // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
+      return followInitial(result as A, value as T)
+    }
+  }
+  const follow = followInitial === false ? undefined : followWith<Kept, AnyProps, Report>(following)
 
   const saves: FullPlugin<R> | undefined = save && savingWith<Kept, AnyProps, Report, R>({
     save,

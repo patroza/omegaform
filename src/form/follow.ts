@@ -52,7 +52,7 @@ interface Answer {
   readonly value: unknown
 }
 
-interface FollowOptions<S extends Session> {
+export interface FollowOptions<S extends Session> {
   readonly restart: (session: S, start: { readonly initial?: unknown }) => S
   readonly isBaseline: (session: S, start: { readonly initial?: unknown }) => boolean
   readonly isStart: (session: S, start: { readonly initial?: unknown }) => boolean
