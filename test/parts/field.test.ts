@@ -70,3 +70,43 @@ it.effect("finds the same field with the form first or last", () =>
       }
     })
   ))
+
+it.effect("offers the choices of a field and marks the chosen one", () =>
+  Effect.gen(function*() {
+    const Topic = Form.make("Topic", Schema.Struct({ topic: Schema.Literals(["order", "other"]) }))
+    const html = yield* drawn((h) =>
+      Topic(h, {
+        props: { initial: { topic: "other" } },
+        view: (form) => {
+          const topic = Field.make(form, "topic")
+          const choices = Field.choices(topic, [
+            { value: "order", label: "My order" },
+            { value: "other", label: "Else" }
+          ])
+          return Form.root(form)(h.form).children(
+            topic.control(h.select).children(
+              ...choices.map(({ isChosen, key, label }) =>
+                h.option.key(key).attrs({ value: key }).selected(isChosen).children(label)
+              )
+            )
+          )
+        }
+      })
+    )
+    assert.match(html, /<option[^>]*value="order"[^>]*>My order/)
+    assert.doesNotMatch(html, /<option[^>]*value="order"[^>]* selected/)
+    assert.match(html, /<option[^>]* selected[^>]*>Else/)
+  }))
+
+it.effect("gives label, control and error the ids of the page", () =>
+  Effect.gen(function*() {
+    const idOf = (path: string) => `contact-${path}`
+    const [last, first] = yield* Effect.all(
+      [Contact.pipe(Form.withIds(idOf)), Form.withIds(Contact, idOf)].map((Own) =>
+        drawn((h) => Own(h, { view: (form) => Form.root(form)(h.form).children(email(form)) }))
+      )
+    )
+    assert.match(last ?? "", /<input[^>]*id="contact-email"/)
+    assert.match(last ?? "", /<label[^>]*for="contact-email"/)
+    assert.strictEqual(first, last)
+  }))

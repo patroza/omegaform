@@ -120,6 +120,29 @@ export const withMessages: {
 } = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, messages: Messages) => fromSpec({ ...spec, messages }))
 
 /**
+ * Gives the control of each field an id of your own, for a page whose links, styles or scripts know the ids.
+ *
+ * **Example** (Ids that start with the name of the form)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import * as Form from "@omega-effect/form/Form"
+ *
+ * // The control of `email` has the id `contact-email`.
+ * const ContactForm = Form.make("ContactForm", Schema.Struct({ email: Schema.NonEmptyString })).pipe(
+ *   Form.withIds((path) => `contact-${path}`)
+ * )
+ * ```
+ *
+ * @category combinators
+ */
+export const withIds: {
+  (idOf: (path: string) => string): <T, E, Has extends string, R>(self: Form<T, E, Has, R>) => Form<T, E, Has, R>
+  <T, E, Has extends string, R>(self: Form<T, E, Has, R>, idOf: (path: string) => string): Form<T, E, Has, R>
+} = dual(2, ({ [TypeId]: spec }: Form<any, any, any, any>, idOf: (path: string) => string) =>
+  fromSpec({ ...spec, idOf }))
+
+/**
  * Asks before unsaved changes are lost, for a form inside `Leaving`.
  *
  * @category combinators

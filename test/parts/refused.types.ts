@@ -35,6 +35,8 @@ export const bare = (h: Html.H<never>) =>
       // @ts-expect-error the value of a field has the type of its schema, with the form last too
       const text: string | undefined = Field.make("count")(form).value
       const name = Field.make(form, "name")
+      // @ts-expect-error the field holds a number, so nobody can choose a text
+      Field.choices(Field.make(form, "count"), [{ value: "one", label: "One" }])
       // @ts-expect-error nobody brings the words of an error
       Field.text(form, "name", { label: "Name" })
       // @ts-expect-error nobody brings the words of an error

@@ -7,12 +7,24 @@ import { dual } from "effect/Function"
 import type { View as UiView } from "effect/ui"
 import type { At, Path } from "../core/path.ts"
 import type { View } from "./Form.ts"
+import { choice, type Option as InternalOption } from "./internal/choice.ts"
 import { field, type Field as Internal, fieldAt } from "./internal/field.ts"
 import { frame } from "./internal/frame.ts"
 import { h } from "./internal/html.ts"
 
 /** A field: its value, its errors, and the part that wires a control to it. */
 export interface Field<V> extends Internal<V> {}
+
+/** A value people can choose, and what it is called. */
+export interface Option<V> extends InternalOption<V> {}
+
+/** One option as the page draws it. */
+export interface Choice {
+  /** The value as text, for `key` and `value`. */
+  readonly key: string
+  readonly label: string
+  readonly isChosen: boolean
+}
 
 export interface Options {
   readonly label: string
@@ -51,6 +63,27 @@ export const make: {
     path: P
   ): Field<At<E, P>>
 } = dual(2, field)
+
+/**
+ * What people can choose for a field, for the options of an `h.select`.
+ *
+ * **Example** (A select)
+ *
+ * ```ts
+ * const topic = Field.make(form, "topic")
+ *
+ * topic.control(h.select).children(
+ *   ...Field.choices(topic, [{ value: "order", label: "My order" }, { value: "other", label: "Something else" }])
+ *     .map(({ isChosen, key, label }) => h.option.key(key).attrs({ value: key }).selected(isChosen).children(label))
+ * )
+ * ```
+ *
+ * @category parts
+ */
+export const choices: <V>(
+  field: Field<V>,
+  options: ReadonlyArray<Option<NonNullable<V>>>
+) => ReadonlyArray<Choice> = choice
 
 /**
  * Draws a text field with its label, its description and its error.
