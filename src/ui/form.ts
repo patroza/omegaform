@@ -578,9 +578,11 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     restart: (session, { initial }) => followSession(root, session, initial),
     isBaseline: ({ state }, { initial }) => isBaseline(root, state, initial),
     isStart: ({ state }, { initial }) => isStart(root, state, initial),
-    // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
-    answer: ({ result, value }) =>
-      Predicate.isFunction(followInitial) ? followInitial(result as A, value as T) : undefined
+    answer: ({ result, value }) => {
+      if (!Predicate.isFunction(followInitial)) return undefined
+      // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
+      return followInitial(result as A, value as T)
+    }
   })
 
   const saves: FullPlugin<R> | undefined = save && savingWith<Kept, AnyProps, Report, R>({

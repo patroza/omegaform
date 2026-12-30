@@ -115,15 +115,13 @@ export const Root = Html.ref("OmegaForm", "form")
 
 /** Until the code runs the browser submits the form itself, and its default, GET, writes the values in the address. */
 const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
-  View.wrapPart(part, <B extends View.PartTarget<"form">>(element: B): ReturnType<B["attr"]> =>
-    // SAFETY: a builder's `attr` returns the same builder.
+  View.wrapPart(part, <B extends View.PartTarget<"form">>(element: B): ReturnType<B["attr"]> => {
     // HTML ignores the case of a name, so `METHOD` is a method too.
-    part(
-      View.isElementBuilder(element)
-        && Object.keys(element.elementAttrs).some((name) => name.toLowerCase() === "method")
-        ? element
-        : element.attr("method", "post") as B
-    ))
+    const hasMethod = View.isElementBuilder(element)
+      && Object.keys(element.elementAttrs).some((name) => name.toLowerCase() === "method")
+    // SAFETY: a builder's `attr` returns the same builder.
+    return part(hasMethod ? element : element.attr("method", "post") as B)
+  })
 
 /** The `<form>`. `left` is sent when the focus leaves a control. */
 export const rootPart = (
