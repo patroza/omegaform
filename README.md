@@ -100,6 +100,8 @@ const LoginForm = form.make("LoginForm", Login)
 
 If a group of forms needs more settings, use `form.extend`: see [Shared setup](https://makhbeth.github.io/omegaform/?path=/docs/omegaform-customization-shared-setup--docs). If people can change the language in your app, see [Live switch](https://makhbeth.github.io/omegaform/?path=/docs/omegaform-translations-live-switch--docs).
 
+On a page where every kilobyte counts, such as a public contact form, `OmegaForm.small` creates forms that load only the parts they name: see [Small form](https://makhbeth.github.io/omegaform/?path=/docs/omegaform-customization-small-form--docs).
+
 TypeScript checks field paths, initial values and the decoded `Submitted` payload against `Signup`.
 
 To let the form save by itself, pass `save` to `make`. It is a function that returns an Effect command. While the form saves, OmegaForm shows the loading state, disables the fields and preserves the focus. `SignupForm.Status(h)` announces that the form is saving. If the server refuses the values with `OmegaForm.Rejected`, the form shows the errors.

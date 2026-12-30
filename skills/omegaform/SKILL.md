@@ -8,6 +8,7 @@ description: Use when writing, changing or reviewing a form built with @omega-ef
 What TypeScript and oxlint do not check. For the rest, follow the types and run both.
 
 - **What forms share:** Set `trans`, `classes`, `inputs`, `wrapper` and `errors` once in a single module with `OmegaForm.init`, then create forms with `make` on the base it returns. If a group of forms needs more settings, call `extend` on that base, not a second `init`. Use `OmegaForm.make` for a form that shares nothing: it ignores the settings of `init`.
+- **Small forms:** Use `OmegaForm.small` only on pages where the download matters, such as a public contact form. Name each part in full, as in `OmegaForm.part.text`: after `const { part } = OmegaForm` the bundle holds every part. Name `errors` in a form with `save`: errors with an empty path appear nowhere else.
 - **Saving:** Put saving in `save`, not in the page. Always finish with success or `Rejected`. Set a timeout on every request.
 - **Refused saves:** Always render `Errors` in forms with `save`, even with one field; empty-path errors appear nowhere else. The `view` has no `isRefused`, `hasError` or similar prop on purpose: an error only code sees is a bug because people don't. Do not ask for one or copy the refusal into the page model. Hide things like "Saved" after a refusal with CSS `:has()` on the non-empty summary.
 - **Success message:** Keep a `role="status"` element on the page even when empty. Clear it on each submit. If you replace the form, move focus to the confirmation.
