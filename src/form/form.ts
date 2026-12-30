@@ -154,8 +154,8 @@ export type FormComponent<Name extends string, P, Ps, A, R, Shares, Rp> = Compon
 export interface Outfit<Name extends string, S extends Session, P, Rp, Reads, Shares, Ps, R> {
   readonly name: Name
   readonly props: Schema.Codec<P>
-  /** What the components inside tell the form. */
-  readonly reports?: Schema.Codec<Rp>
+  /** What the components inside tell the form. `Schema.Never` for nothing. */
+  readonly reports: Schema.Codec<Rp>
   readonly reader: Reader<S, P, Rp>
   readonly plugins: ReadonlyArray<Plugin<S, P, Rp, R>>
   /** Where the focus goes when something is wrong. */
@@ -179,7 +179,7 @@ export const formWith = <const Name extends string, S extends Session, P extends
   const { changed, focus, parts, plugins, props, reader, reports, share } = outfit
   type Seen = Around<Session, object, unknown>
 
-  const more = (props: object, before?: Model["more"]): Model["more"] =>
+  const more = ({ props }: Pick<Seen, "props">, before?: Model["more"]): Model["more"] =>
     Object.fromEntries(plugins.flatMap(({ begin, name }) => {
       const kept = begin?.(props, before)
       return kept === undefined ? [] : [[name, kept]]
@@ -188,7 +188,7 @@ export const formWith = <const Name extends string, S extends Session, P extends
   const seen = ({ collected, props }: Pick<Seen, "collected" | "props">): Seen => ({
     collected,
     props,
-    again: (model, session) => ({ session, starts: model.starts + 1, more: more(props, model.more) })
+    again: (model, session) => ({ session, starts: model.starts + 1, more: more({ props }, model.more) })
   })
 
   const check: Submit<Session, object, unknown, never> = (model, { collected }) => {
@@ -220,13 +220,13 @@ export const formWith = <const Name extends string, S extends Session, P extends
     shares: {
       value: ({ collected, model, props, reads }) => share(model, { collected, props }, reads),
       receives: ["ChangedField", "Asked"],
-      ...(reports === undefined ? {} : { collects: { schema: reports } })
+      collects: { schema: reports }
     },
     reads,
     restore: false
   }).make({
     onPropsChange: changed,
-    init: ($) => ({ session: reader.begin($.props), starts: 0, more: more($.props) }),
+    init: ($) => ({ session: reader.begin($.props), starts: 0, more: more($) }),
     update: {
       ChangedField: ($, edit) => {
         const around = seen($)
