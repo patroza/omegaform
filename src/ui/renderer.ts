@@ -240,9 +240,18 @@ type FitsKind<V, W, O> = Same<W, Choice> extends true ? Offers<V, O>
   : [O] extends [never] ? Same<V, W>
   : false
 
-type FitsText<V, O> = [O] extends [never] ? Same<V, string> extends true ? true : Same<V, number> : false
+// The registry of a small form has only the inputs it names.
+type Has<Reg, K> = K extends keyof Reg ? true : false
 
-type FitsClosed<V, O> = Closed<Item<V>> extends true ? Offers<Item<V>, O> : false
+type FitsText<V, Reg, O> = [O] extends [never]
+  ? Same<V, string> extends true ? Has<Reg, "string"> : Same<V, number> extends true ? Has<Reg, "number"> : false
+  : false
+
+type ClosedKind<V> = V extends ReadonlyArray<unknown> ? "checkboxes" : [V] extends [boolean] ? "boolean" : "radio"
+
+type FitsClosed<V, Reg, O> = Closed<Item<V>> extends true
+  ? Has<Reg, ClosedKind<V>> extends true ? Offers<Item<V>, O> : false
+  : false
 
 // Leaves and lists of leaves only: the draft of a struct may lack its fields.
 // A tuple has a length of its own, which choosing from a list doesn't keep.
@@ -251,7 +260,7 @@ type IsItem<V> = [V] extends [ChoiceValue] ? true : [Path<V, 1>] extends [never]
 
 type Fits<V, Reg, T, O> = false extends IsLeaf<V> ? false
   : IsLeaf<V> extends true
-  ? [T] extends [never] ? FitsText<V, O> extends true ? true : FitsClosed<V, O>
+  ? [T] extends [never] ? FitsText<V, Reg, O> extends true ? true : FitsClosed<V, Reg, O>
   : T extends keyof Reg ? Reg[T] extends Renderer<infer W> ? FitsKind<V, W, O> : false
   : false
   : false

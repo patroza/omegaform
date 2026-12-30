@@ -3,43 +3,32 @@ import { dateProblem, isPendingDate, isPendingTime } from "./date.ts"
 import { candidate } from "./draft.ts"
 import { type ArrayNode, describe, filterMeta, holdsSecret, isDeclared, lookup, type Node } from "./meta.ts"
 import { around, child, get } from "./path.ts"
-import { type ErrorKey, isErrorKey, type Params, resolveTrans, type Trans, type TransInput, type ValidationKey } from "./trans.ts"
+import {
+  type English,
+  englishNumber,
+  englishText,
+  type FieldError,
+  formatWith,
+  type IssueText,
+  type KeyedText,
+  lengthText,
+  numberText,
+  type RowsText,
+  say,
+  type Translation,
+  translationIn,
+  type ValidationIssue,
+  written
+} from "./messages.ts"
+import { type ErrorKey, resolveTrans, type TransInput } from "./trans.ts"
 
+export type { FieldError, ValidationIssue } from "./messages.ts"
 export type { Trans } from "./trans.ts"
-
-/** A message about one path of the draft. The empty path is a general error, about no field in particular. */
-export interface FieldError {
-  readonly path: string
-  readonly message: string
-}
 
 /** An error of the server. With a `key`, `trans` can translate its message: `.errors.` keeps it apart from our own. */
 export interface ServerError extends FieldError {
   readonly key?: ErrorKey
   readonly params?: Readonly<Record<string, string | number>>
-}
-
-/** A language-independent validation issue, formatted on read so locale changes never stale errors or caches. */
-export type ValidationIssue =
-  | {
-    readonly path: string
-    readonly key: ValidationKey
-    readonly params?: Params
-    /** What to say instead when the list is drawn as rows: the schema can't tell rows from checkboxes. */
-    readonly rows?: RowsText
-  }
-  | ({ readonly path: string } & WrittenText)
-
-/** A message the schema writes itself. With a `key`, a translation takes its place. */
-interface WrittenText {
-  readonly message: string
-  readonly key?: ErrorKey
-  readonly params?: Params
-}
-
-interface RowsText {
-  readonly key: "validation.rows.minLength" | "validation.rows.maxLength"
-  readonly params: Params
 }
 
 const longDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })
@@ -49,26 +38,8 @@ const spoken = (day: unknown) => longDate.format(new Date(String(day)))
 const listed = (names: ReadonlyArray<string>) =>
   names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
-const english = {
-  "validation.empty": () => "Enter a value",
+const englishRest = {
   "validation.again": () => "Enter it again",
-  "validation.not_a_valid": ({ type, message }) => {
-    if ((type === "select" || type === "multiple") && Predicate.isString(message)) return `Choose from ${message}`
-    if (type === "boolean") return "Choose yes or no"
-    return Predicate.isString(type)
-      ? `Enter a valid ${type}${Predicate.isString(message) ? `: ${message}` : ""}`
-      : "Enter a valid value"
-  },
-  "validation.number.expected": () => "Enter a number",
-  "validation.integer.expected": () => "Enter a whole number",
-  "validation.number.min": ({ minimum, isExclusive }) =>
-    isExclusive === true ? `Enter a number greater than ${String(minimum)}` : `Enter ${String(minimum)} or more`,
-  "validation.number.max": ({ maximum, isExclusive }) =>
-    isExclusive === true ? `Enter a number less than ${String(maximum)}` : `Enter ${String(maximum)} or less`,
-  "validation.number.positive": ({ isExclusive }) =>
-    isExclusive === true ? "Enter a number greater than 0" : "Enter 0 or more",
-  "validation.string.minLength": ({ minLength }) => `Enter at least ${String(minLength)} characters`,
-  "validation.string.maxLength": ({ maxLength }) => `Enter ${String(maxLength)} characters or fewer`,
   "validation.array.minLength": ({ minLength }) => `Choose at least ${String(minLength)}`,
   "validation.array.maxLength": ({ maxLength }) => `Choose ${String(maxLength)} or fewer`,
   "validation.rows.minLength": ({ minLength, missing }) =>
@@ -86,33 +57,18 @@ const english = {
     isExclusive === true ? `Enter a date after ${spoken(minimum)}` : `Enter ${spoken(minimum)} or later`,
   "validation.date.max": ({ maximum, isExclusive }) =>
     isExclusive === true ? `Enter a date before ${spoken(maximum)}` : `Enter ${spoken(maximum)} or earlier`,
-  "validation.time.expected": () => "Enter a time like 14:30",
-  "validation.email.invalid": () => "Enter an email address like name@example.com"
-} satisfies { readonly [K in ValidationKey]: (params: Params) => string }
+  "validation.time.expected": () => "Enter a time like 14:30"
+} satisfies English
 
-interface KeyedText {
-  readonly key: ValidationKey
-  readonly params?: Params
-  readonly rows?: RowsText
-}
+// Every topic, so the compiler asks for a message for each key.
+const english: Required<English> = Object.assign({}, englishText, englishNumber, englishRest)
 
-type IssueText = KeyedText | WrittenText
-
-const say = (key: ValidationKey, params?: Params): KeyedText => params === undefined ? { key } : { key, params }
+export const formatIssue = formatWith(english)
 
 const tooFewRows = (minLength: number, length: number): RowsText => ({
   key: "validation.rows.minLength",
   params: { minLength, missing: minLength - length }
 })
-
-export const formatIssue = (issue: ValidationIssue, trans?: Trans, asRows = false): FieldError => {
-  if ("message" in issue) {
-    const { key, message, params, path } = issue
-    return { path, message: (key === undefined ? undefined : trans?.(key, params)) ?? message }
-  }
-  const { key, params } = asRows && issue.rows !== undefined ? issue.rows : issue
-  return { path: issue.path, message: trans?.(key, params) ?? english[key](params ?? {}) }
-}
 
 interface OpenTag {
   readonly path: string
@@ -144,37 +100,6 @@ const optionsOf = (ast: AST.AST | undefined): ReadonlyArray<AST.LiteralValue> | 
     ? ast.types.map((literal) => literal.literal)
     : undefined
 
-type Translation = Omit<WrittenText, "message">
-
-/** The `key` and `params` a schema annotates a message with. */
-const translationIn = ({ key, params }: Readonly<Record<string, unknown>> = {}): Translation => {
-  if (!Predicate.isString(key) || !isErrorKey(key)) return {}
-  return Predicate.isReadonlyObject(params) ? { key, params } : { key }
-}
-
-/** A message the schema writes on the part that failed, the way Effect's own formatter finds it. */
-const written = (issue: SchemaIssue.Issue, { translation }: Context): WrittenText | undefined => {
-  const annotations: Readonly<Record<string, unknown>> | undefined = Match.value(issue).pipe(
-    Match.tags({
-      Pointer: () => undefined,
-      Composite: () => undefined,
-      Encoding: () => undefined,
-      Filter: ({ filter }) => filter.annotations
-    }),
-    Match.orElse((other) => "annotations" in other ? other.annotations : other.ast.annotations)
-  )
-  const key = Match.value(issue).pipe(
-    Match.tag("MissingKey", () => "messageMissingKey"),
-    Match.tag("UnexpectedKey", () => "messageUnexpectedKey"),
-    Match.orElse(() => "message")
-  )
-  const message = annotations?.[key]
-  if (!Predicate.isString(message)) return undefined
-  const own = translationIn(annotations)
-  // The text a filter returns is on the issue inside, and its `key` on the filter.
-  return { message, ...(Predicate.isTagged(issue, "InvalidValue") && own.key === undefined ? translation : own) }
-}
-
 // People type a day, which is its midnight in UTC: with a limit at noon, that day is too early for a minimum and
 // early enough for a maximum.
 const dateMin = (bound: unknown, isExclusive: boolean): IssueText => {
@@ -193,47 +118,29 @@ const pendingMessage = (input: unknown): IssueText | undefined => {
   return problem && say(problem.key, problem.params)
 }
 
-const checkMessage = (issue: SchemaIssue.Filter, context: Context): IssueText | undefined => {
-  const { id, payload } = filterMeta(issue.filter)
-  const input = issue.input
-  const minLength = (minLength: unknown): IssueText => {
-    const list = Array.isArray(input)
-    const text = minLength === 1
-      ? say("validation.empty")
-      : say(list ? "validation.array.minLength" : "validation.string.minLength", { minLength })
-    return list ? { ...text, rows: tooFewRows(Number(minLength), input.length) } : text
-  }
-  const maxLength = (maxLength: unknown): KeyedText => {
-    if (!Array.isArray(input)) return say("validation.string.maxLength", { maxLength })
-    const extra = input.length - Number(maxLength)
-    return {
-      ...say("validation.array.maxLength", { maxLength }),
-      rows: { key: "validation.rows.maxLength", params: { maxLength, extra } }
-    }
-  }
-  const min = (minimum: unknown, isExclusive: boolean) =>
-    say(minimum === 0 ? "validation.number.positive" : "validation.number.min", { minimum, isExclusive })
-  const max = (maximum: unknown, isExclusive: boolean) => say("validation.number.max", { maximum, isExclusive })
+/** What a list says: `rows` when it is drawn as rows. */
+const listText = ({ filter }: SchemaIssue.Filter, length: number): IssueText | undefined => {
+  const { id, payload } = filterMeta(filter)
+  const minLength = (minLength: unknown): IssueText => ({
+    ...(minLength === 1 ? say("validation.empty") : say("validation.array.minLength", { minLength })),
+    rows: tooFewRows(Number(minLength), length)
+  })
+  const maxLength = (maxLength: unknown): KeyedText => ({
+    ...say("validation.array.maxLength", { maxLength }),
+    rows: { key: "validation.rows.maxLength", params: { maxLength, extra: length - Number(maxLength) } }
+  })
   return Match.value(id).pipe(
     Match.when("effect/schema/isMinLength", () => minLength(payload["minLength"])),
     Match.when("effect/schema/isMaxLength", () => maxLength(payload["maxLength"])),
-    Match.when("effect/schema/isBetweenLength", () => {
-      const length = Predicate.isString(input) || Array.isArray(input) ? input.length : 0
-      return length < Number(payload["minimum"]) ? minLength(payload["minimum"]) : maxLength(payload["maximum"])
-    }),
-    Match.when("effect/schema/isInt", () => say("validation.integer.expected", { actualValue: shown(input, context) })),
-    Match.when("effect/schema/isGreaterThanOrEqualTo", () => min(payload["minimum"], false)),
-    Match.when("effect/schema/isGreaterThan", () => min(payload["exclusiveMinimum"], true)),
-    Match.when("effect/schema/isLessThanOrEqualTo", () => max(payload["maximum"], false)),
-    Match.when("effect/schema/isLessThan", () => max(payload["exclusiveMaximum"], true)),
-    Match.when("effect/schema/isBetween", () => {
-      const below = payload["exclusiveMinimum"] === true
-      const above = payload["exclusiveMaximum"] === true
-      const minimum = Number(payload["minimum"])
-      return Predicate.isNumber(input) && (below ? input <= minimum : input < minimum)
-        ? min(payload["minimum"], below)
-        : max(payload["maximum"], above)
-    }),
+    Match.when("effect/schema/isBetweenLength", () =>
+      length < Number(payload["minimum"]) ? minLength(payload["minimum"]) : maxLength(payload["maximum"])),
+    Match.orElse(() => undefined)
+  )
+}
+
+const dateText = ({ filter, input }: SchemaIssue.Filter): IssueText | undefined => {
+  const { id, payload } = filterMeta(filter)
+  return Match.value(id).pipe(
     Match.when("effect/schema/isGreaterThanOrEqualToDate", () => dateMin(payload["minimum"], false)),
     Match.when("effect/schema/isGreaterThanDate", () => dateMin(payload["exclusiveMinimum"], true)),
     Match.when("effect/schema/isLessThanOrEqualToDate", () => dateMax(payload["maximum"], false)),
@@ -246,10 +153,15 @@ const checkMessage = (issue: SchemaIssue.Filter, context: Context): IssueText | 
         ? dateMin(payload["minimum"], below)
         : dateMax(payload["maximum"], above)
     }),
-    // Custom checks can supply a message on the inner issue.
     Match.orElse(() => undefined)
   )
 }
+
+// A custom check can supply a message on the inner issue.
+const checkMessage = (issue: SchemaIssue.Filter, context: Context): IssueText | undefined =>
+  (Array.isArray(issue.input) ? listText(issue, issue.input.length) : lengthText(issue))
+    ?? numberText(issue, shown(issue.input, context))
+    ?? dateText(issue)
 
 const leafMessage = (issue: SchemaIssue.Leaf, path: string, context: Context): IssueText => {
   const { nodeAt } = context
@@ -355,7 +267,7 @@ const collect = (
   if (around !== undefined) {
     return collect(issue, path, override, { ...context, secret: true }).map((error) => ({ ...error, path: around }))
   }
-  const text: IssueText | undefined = override ?? written(issue, context)
+  const text: IssueText | undefined = override ?? written(issue, context.translation)
   return Match.value(issue).pipe(
     Match.tags({
       Pointer: (pointer) => collect(pointer.issue, [...path, ...pointer.path], text, context),

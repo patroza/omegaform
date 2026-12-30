@@ -117,6 +117,21 @@ const inControl = (paths: ReadonlySet<string>, field: string) => {
   return (path: string) => paths.has(path) || (own && contains(field, path))
 }
 
+/** The session after an edit at `path` gave `state`. */
+export const withEdit = <E extends { readonly path: string }>(
+  decoder: Decoder<unknown, E>,
+  session: Session<E>,
+  state: FormState,
+  path: string,
+  isControl: boolean
+): Session<E> => {
+  if (state === session.state) return session
+  const next: Session<E> = { ...session, state, isValid: undefined }
+  if (session.shown.length === 0) return next
+  const paths = shownPaths(session)
+  return recheck(decoder, next, isControl ? inControl(paths, path) : (shown) => paths.has(shown))
+}
+
 // One of the errors on show may depend on another field. New ones wait for a submit.
 export const changeField = <E extends { readonly path: string }>(
   root: Node,
@@ -127,12 +142,7 @@ export const changeField = <E extends { readonly path: string }>(
   /** Whether one control draws all of `path`. Otherwise its fields show their own errors. */
   isControl: boolean
 ): Session<E> => {
-  const state = change(root, session.state, path, value)
-  if (state === session.state) return session
-  const next: Session<E> = { ...session, state, isValid: undefined }
-  if (session.shown.length === 0) return next
-  const paths = shownPaths(session)
-  return recheck(decoder, next, isControl ? inControl(paths, path) : (shown) => paths.has(shown))
+  return withEdit(decoder, session, change(root, session.state, path, value), path, isControl)
 }
 
 // Fields that come with a new row or struct show their errors only on submit.

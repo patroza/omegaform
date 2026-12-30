@@ -1,9 +1,10 @@
-import { Array as Arr, Console, Effect, Equal, Option, pipe, Predicate, Result, Schema } from "effect"
+import { Array as Arr, Console, Effect, Equal, Option, Predicate, Result, Schema } from "effect"
 import { Command, Component, Renderer, UiSchema, View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { FormFocusInvalid } from "effect/ui/kit"
 import { tagAt, withoutPending } from "../core/draft.ts"
-import { describe, lookup, type Node as MetaNode } from "../core/meta.ts"
+import { describe, type Node as MetaNode } from "../core/meta.ts"
+import { onControls } from "../core/engine.ts"
 import { leavesOut } from "../core/outline.ts"
 import type { Posted } from "../core/posted.ts"
 import { type At, contains, nameOf, type Path, segments } from "../core/path.ts"
@@ -51,7 +52,7 @@ import { controlAttrs, fieldReaderFor, guides, messagesByPath, RowsToAdd, type S
 import { focusInvalidList, focusRow, type ListParts, rowPartsFor, RowTarget } from "./rows.ts"
 import { LeavingKey } from "./unsaved.ts"
 
-const Errors = Schema.Array(Schema.Struct({
+export const Errors = Schema.Array(Schema.Struct({
   path: Schema.String,
   /** What people read, unless `trans` has a text for `key`. */
   message: Schema.String,
@@ -269,10 +270,10 @@ export const Report = UiSchema.TaggedEnum({
 
 type Report = typeof Report.Type
 
-const summaryOf = (collected: ReadonlyArray<Report>) =>
+export const summaryOf = (collected: ReadonlyArray<Report>) =>
   collected.find(Report.is("Summary"))?.id
 
-const fieldsIn = ({ rowKeys }: FormState, collected: ReadonlyArray<Report>) =>
+export const fieldsIn = ({ rowKeys }: FormState, collected: ReadonlyArray<Report>) =>
   collected.filter(Report.is("Field")).flatMap((report) => {
     const path = indexPath(rowKeys, report.path)
     return path === undefined ? [] : [{ ...report, path }]
@@ -291,10 +292,10 @@ const mayLeaveOut = (collected: ReadonlyArray<Report>) => {
   return generated.length > 0 && generated.every(({ omit = [], pick }) => pick !== undefined || omit.length > 0)
 }
 
-const Root = Html.ref("OmegaForm", "form")
+export const Root = Html.ref("OmegaForm", "form")
 
 /** Until the code runs the browser submits the form itself, and its default, GET, writes the values in the address. */
-const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
+export const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
   View.wrapPart(part, <B extends View.PartTarget<"form">>(element: B): ReturnType<B["attr"]> =>
     // SAFETY: a builder's `attr` returns the same builder.
     // HTML ignores the case of a name, so `METHOD` is a method too.
@@ -302,7 +303,7 @@ const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
       ? element
       : element.attr("method", "post") as B))
 
-const SubmitButton = Html.ref("OmegaForm.submit", "button")
+export const SubmitButton = Html.ref("OmegaForm.submit", "button")
 
 interface Focus {
   readonly button: HTMLButtonElement
@@ -368,7 +369,7 @@ const focusSummary = (form: HTMLFormElement, id: string): Effect.Effect<void> =>
 }
 
 // With a summary on the page people land on it, and its entries take them to each field.
-const FocusErrors = Command.make(
+export const FocusErrors = Command.make(
   "OmegaForm.focusErrors",
   { args: { summary: Schema.UndefinedOr(Schema.String) } },
   ({ summary }) =>
@@ -413,21 +414,22 @@ const IsGone = Command.make("OmegaForm.isGone", {}, () =>
   ))
 
 // The browser drops the focus of a field it disables.
-const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
+export const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
   withFocus(({ button, lost, stranded }) => lost || stranded ? Effect.sync(() => button.focus()) : Effect.void))
 
-// Unless people moved on while it saved.
-const FocusRejected = Command.make(
+/** Moves the focus after a refusal, unless people moved on while it saved. */
+export const afterSave = (focus: Effect.Effect<unknown, never, Renderer.Refs>) =>
+  withFocus(({ active, button, lost }) => lost || active === button ? focus : Effect.void)
+
+export const FocusRejected = Command.make(
   "OmegaForm.focusRejected",
   { args: { summary: Schema.UndefinedOr(Schema.String) } },
   ({ summary }) =>
-    withFocus(({ active, button, lost }) =>
-      lost || active === button ? FocusErrors.make({ summary }).effect : Effect.void
-    )
+    afterSave(FocusErrors.make({ summary }).effect)
 )
 
 // Taking out a row takes its button too, and the focus with it. A new row is drawn only after the render.
-const FocusRow = Command.make(
+export const FocusRow = Command.make(
   "OmegaForm.focusRow",
   { args: { path: Schema.String, to: RowTarget } },
   ({ path, to }) =>
@@ -517,20 +519,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
         .filter((path) => !known.some((error) => error.path === path))
         .map((path) => formatIssue({ path, key: "validation.empty" }, trans))
     ]
-    // A field that draws a whole list shows what is wrong with its items too.
-    const errors = pipe(
-      found,
-      Arr.match({
-        onEmpty: () => [],
-        onNonEmpty: (found) => {
-          const lists = fields.filter(({ path }) => lookup(root, path, session.state.draft)?.type === "array")
-          return found.map(({ message, path }) => ({
-            message,
-            path: lists.find((list) => contains(list.path, path))?.path ?? path
-          }))
-        }
-      })
-    )
+    const errors = onControls(root, session.state.draft, fields, found)
     return {
       state: session.state,
       errors,

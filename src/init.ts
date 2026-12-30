@@ -29,7 +29,9 @@ export type { Classes } from "./ui/classes.ts"
 export type { Summary, SummaryView } from "./ui/errors.ts"
 export { Rejected } from "./ui/form.ts"
 export { Leaving, type LeavingParts } from "./ui/leaving.ts"
+export * as part from "./ui/parts.ts"
 export { renderer } from "./ui/renderer.ts"
+export { small, type SmallBase, type SmallComponents } from "./small.ts"
 export type {
   AnyRenderer,
   Attrs,

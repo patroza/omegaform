@@ -78,7 +78,7 @@ const decodingDefault = (node: Node): { readonly value: unknown } | undefined =>
  * The default the schema declares for a node, on the side a form edits. One that is asynchronous or needs a
  * service ends in a failed `Exit`, and counts as none.
  */
-const declaredDefault = (node: Node): { readonly value: unknown } | undefined => {
+export const declaredDefault = (node: Node): { readonly value: unknown } | undefined => {
   const constructed = node.ast.context?.constructorDefault
   if (constructed !== undefined) {
     const exit = Effect.runSyncExit(constructed)

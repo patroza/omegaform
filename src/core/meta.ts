@@ -134,7 +134,7 @@ const labelOf = (ast: AST.AST): string | undefined => {
 
 // What is written on the key describes this field, so it wins over what is written on the value.
 // SAFETY: the keys read are `title` and `format`, which Schema's annotations declare as strings.
-const annotation = (key: string) => (ast: AST.AST): string | undefined =>
+export const annotation = (key: string) => (ast: AST.AST): string | undefined =>
   (ast.context?.annotations as Readonly<Record<string, string>> | undefined)?.[key] ?? AST.resolveAt<string>(key)(ast)
 
 /** Whether the text of a date goes through a decoding step as it is. */
@@ -300,7 +300,16 @@ const limitsOf = (ast: AST.AST) => {
   }
 }
 
-const refusesEmpty = (codec: AST.AST, empty: "" | ReadonlyArray<never>): boolean | undefined => {
+/** The limits of a number. */
+export const rangeOf = (ast: AST.AST) => {
+  const { integer, range } = limitsOf(ast)
+  return { integer, ...range }
+}
+
+/** The limits on the length of a text. */
+export const lengthsOf = (ast: AST.AST) => limitsOf(ast).length
+
+export const refusesEmpty = (codec: AST.AST, empty: "" | ReadonlyArray<never>): boolean | undefined => {
   try {
     return Result.isFailure(Schema.decodeResult(Schema.make<Schema.Codec<unknown>>(codec))(empty))
   } catch {
@@ -332,8 +341,7 @@ const describeLeaf = (source: Source, base: Base): FieldMeta => {
     }
   }
   if (AST.isNumber(ast)) {
-    const { integer, range } = limitsOf(ast)
-    return { ...leaf, type: "number", integer, ...range }
+    return { ...leaf, type: "number", ...rangeOf(ast) }
   }
   return { ...leaf, type: "unknown" }
 }
