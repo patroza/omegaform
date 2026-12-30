@@ -4,8 +4,8 @@ import type { WrittenText } from "./messages.ts"
 import { child, contains, get, isIndex, remove, segments, set } from "./path.ts"
 
 /**
- * Reads a schema of texts, booleans, numbers, choices, lists and structs straight from its AST. What it leaves to
- * others: defaults, unions with a `_tag`, dates.
+ * Reads a schema of texts, booleans, numbers, choices, lists, structs and unions with a `_tag` straight from its AST.
+ * What it leaves to others: defaults, dates.
  */
 
 /** What is wrong at a path. It has no words of its own: whoever shows it brings them. */
@@ -16,6 +16,23 @@ export interface Issue {
 
 /** What the schema takes from a draft, once every step of a transformation is followed back. */
 export const encodedSide = (ast: AST.AST): AST.AST => ast.encoding?.at(-1)?.to ?? ast
+
+const tagOf = (ast: AST.AST): AST.LiteralValue | undefined => {
+  if (!Predicate.isTagged(ast, "Objects")) return undefined
+  const tag = ast.propertySignatures.find(({ name }) => name === "_tag")
+  const end = tag && encodedSide(tag.type)
+  return end !== undefined && Predicate.isTagged(end, "Literal") ? end.literal : undefined
+}
+
+/** The branch of a union that `value` is on: by its `_tag`, or the only one that takes such a value. */
+const branchFor = (ast: AST.AST, value: unknown): AST.AST => {
+  const end = encodedSide(ast)
+  if (!Predicate.isTagged(end, "Union") || !Predicate.isObjectOrArray(value)) return end
+  const kind = Array.isArray(value) ? "Arrays" : "Objects"
+  const tag = get(value, "_tag")
+  const fits = (type: AST.AST) => Predicate.isTagged(type, kind) && tagOf(type) === tag
+  return end.types.map((type) => branchFor(type, value)).find(fits) ?? end
+}
 
 const absent: unique symbol = Symbol("absent")
 
@@ -41,7 +58,7 @@ const freshIn = (ast: AST.AST): unknown => {
 
 /** `given` with every missing key given its empty value, at any depth. */
 export const fill = (ast: AST.AST, given: unknown): unknown => {
-  const end = encodedSide(ast)
+  const end = branchFor(ast, given)
   if (Array.isArray(given) && Predicate.isTagged(end, "Arrays")) {
     return given.map((row: unknown, index) => {
       const item = end.elements[index] ?? end.rest[0]
@@ -56,26 +73,52 @@ export const fill = (ast: AST.AST, given: unknown): unknown => {
   return { ...given, ...Object.fromEntries(missing) }
 }
 
-/** The part of the schema at `path`. */
-export const lookupIn = (ast: AST.AST, path: string): AST.AST | undefined =>
-  segments(path).reduce<AST.AST | undefined>((found, key) => {
-    const end = found && encodedSide(found)
-    if (end === undefined) return undefined
-    if (Predicate.isTagged(end, "Objects")) return end.propertySignatures.find(({ name }) => name === key)?.type
-    return Predicate.isTagged(end, "Arrays") && isIndex(key) ? end.elements[Number(key)] ?? end.rest[0] : undefined
-  }, ast)
+/** The part of the schema at `path`, on the branches that `draft` is on. */
+const lookupIn = (ast: AST.AST | undefined, draft: unknown, path: string): AST.AST | undefined => {
+  const [key, ...rest] = segments(path)
+  if (ast === undefined || key === undefined) return ast
+  const end = branchFor(ast, draft)
+  const inner = Predicate.isTagged(end, "Objects")
+    ? end.propertySignatures.find(({ name }) => name === key)?.type
+    : Predicate.isTagged(end, "Arrays") && isIndex(key) ? end.elements[Number(key)] ?? end.rest[0] : undefined
+  return lookupIn(inner, get(draft, key), rest.join("."))
+}
 
 /** The empty value of a new row in the list at `path`. */
-export const newRow = (ast: AST.AST, path: string): unknown => {
-  const item = lookupIn(ast, path)
+export const newRow = (ast: AST.AST, draft: unknown, path: string): unknown => {
+  const item = lookupIn(ast, draft, path)
   const row = item && freshIn(item)
   return row === absent ? undefined : row
 }
 
+const takesText = (ast: AST.AST | undefined): boolean => {
+  const end = ast && encodedSide(ast)
+  if (end === undefined) return false
+  return Predicate.isTagged(end, "String") || (Predicate.isTagged(end, "Union") && end.types.some(takesText))
+}
+
+/** Another branch starts empty, except for the text people wrote in a field both branches have. */
+const switched = (ast: AST.AST | undefined, before: unknown, tag: unknown): unknown => {
+  const next = ast === undefined ? undefined : fill(ast, { _tag: tag })
+  if (!Predicate.isObject(next)) return { _tag: tag }
+  return Object.fromEntries(
+    Object.entries(next).map(([name, value]) => {
+      const written = get(before, name)
+      return [name, Predicate.isString(written) && takesText(lookupIn(ast, next, name)) ? written : value]
+    })
+  )
+}
+
 /** Writes a value at `path`. `""`, `null` and `undefined` empty the field, as the schema can say it. */
 export const writeIn = (ast: AST.AST, draft: unknown, path: string, value: unknown): unknown => {
-  if (value !== "" && value !== null && value !== undefined) return set(draft, path, value)
-  const field = lookupIn(ast, path)
+  const keys = segments(path)
+  if (value !== "" && value !== null && value !== undefined) {
+    if (keys.at(-1) !== "_tag" || get(draft, path) === value) return set(draft, path, value)
+    const around = keys.slice(0, -1).join(".")
+    const next = switched(lookupIn(ast, draft, around), get(draft, around), value)
+    return around === "" ? next : set(draft, around, next)
+  }
+  const field = lookupIn(ast, draft, path)
   const empty = field === undefined ? absent : freshIn(field)
   return empty === absent ? remove(draft, path) : set(draft, path, empty)
 }
@@ -85,8 +128,11 @@ const collect = (issue: SchemaIssue.Issue, path: string): ReadonlyArray<Issue> =
     return collect(issue.issue, issue.path.reduce<string>((around, key) => child(around, String(key)), path))
   }
   if (Predicate.isTagged(issue, "Composite")) return issue.issues.flatMap((inner) => collect(inner, path))
+  const within = "issue" in issue ? [issue.issue] : Predicate.isTagged(issue, "AnyOf") ? issue.issues : []
+  const inside = within.flatMap((inner) => collect(inner, path))
+  // Only one branch takes such a value, so what it says is what is wrong.
+  if (Predicate.isTagged(issue, "AnyOf") && within.length === 1) return inside
   // A check of the whole form may point at one field.
-  const inside = "issue" in issue ? collect(issue.issue, path) : []
   return inside.some((one) => one.path !== path) ? inside : [{ path, issue }]
 }
 

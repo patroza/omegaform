@@ -43,8 +43,10 @@ export interface Tools {
 }
 
 /** A feature of a small form, given to `make`. */
-export interface Plugin<Name extends string, R = never> extends AnyPlugin<Plain, PlainProps, never, R> {
+export interface Plugin<Name extends string, R = never, T = unknown> extends AnyPlugin<Plain, PlainProps, never, R> {
   readonly name: Name
+  /** The type of the values it takes, for `make`: those of the schema have to fit. */
+  readonly "~T"?: (value: T) => void
   /** The values the form starts from. */
   readonly fills?: (ast: AST.AST, initial: PlainProps["initial"]) => PlainProps["initial"]
   /** Errors that don't come from the schema. */
@@ -108,16 +110,11 @@ const pathsOf = (issues: ReadonlyArray<Issue>) => [...new Set(issues.map(({ path
  * Creates a form that loads only what it is given. It holds the values, checks them on submit and moves the focus to
  * the first error: everything else is a plug-in here, or a function in the `view`.
  */
-export const make = <
-  const Name extends string,
-  T,
-  E,
-  const Plugins extends ReadonlyArray<Plugin<string, unknown>> = []
->(
+export const make = <const Name extends string, T, E, Has extends string = never, R = never>(
   name: Name,
   schema: Schema.Codec<T, E>,
-  ...plugins: Plugins
-): Made<Name, T, E, Plugins[number]["name"], RequirementsOf<Plugins[number]>> => {
+  ...plugins: ReadonlyArray<Plugin<Has, R, T>>
+): Made<Name, T, E, Has, R> => {
   const { ast } = schema
   const check = checkWith(schema)
   const tools: Tools = { ast, check }
@@ -200,9 +197,6 @@ export const make = <
       }
     })
   })
-  // SAFETY: the draft starts from the schema and is written only at its paths, and `Plugins` says what the form has.
+  // SAFETY: the draft starts from the schema and is written only at its paths, and `Has` says which plug-ins it has.
   return { name, schema, Form: Form as never }
 }
-
-/** What the commands of a plug-in require. */
-type RequirementsOf<P> = P extends Plugin<string, infer R> ? R : never

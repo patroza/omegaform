@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Layer, Schema } from "effect"
-import { UiSchema } from "effect/ui"
+import { UiSchema, type View } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -14,7 +14,7 @@ const Asks = make("Asks", Profile, leaving)
 
 const Message = UiSchema.TaggedEnum({ AskedToClose: {}, Closed: {}, Stayed: {} })
 
-const dialogWith = (form: (h: Html.H<typeof Message.Type>) => ReturnType<typeof Leaving>) =>
+const dialogWith = (form: (h: Html.H<typeof Message.Type>) => View.Content<typeof Message.Type>) =>
   Html.component({
     name: "Dialog",
     model: Schema.Literals(["open", "closing", "closed"]),

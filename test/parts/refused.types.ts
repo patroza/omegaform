@@ -48,5 +48,8 @@ export const bare = (h: Html.H<never>) =>
     }
   })
 
+// @ts-expect-error the schema has no such values to save
+export const wrong = make("Wrong", schema, saving((_: { readonly other: string }) => Save.make()))
+
 export const saves = (h: Html.H<never>) =>
   Saves.Form(h, { view: ({ form }) => h.div(submit(form)(h.button), String(isSaving(form))) })

@@ -59,7 +59,7 @@ const added = (form: Any): Step<string> => (state, path) => {
   const { keys, next } = keysOf(state, path)
   const at = child(path, String(keys.length))
   return {
-    model: withKeys(edited(state, path, set(draft, at, newRow(form.tools.ast, at)), (one) => [one]), path, {
+    model: withKeys(edited(state, path, set(draft, at, newRow(form.tools.ast, draft, at)), (one) => [one]), path, {
       next: next + 1,
       keys: [...keys, next]
     })

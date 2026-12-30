@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest"
 import { Cause, Effect, Exit, Redacted, Schema } from "effect"
+import type { View } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
 import { type Any, make, root } from "../../src/parts/core.ts"
 import { defaults } from "../../src/parts/defaults.ts"
@@ -8,7 +9,7 @@ import { travel } from "../../src/parts/travel.ts"
 const secret = "hunter2hunter2"
 const Password = Schema.RedactedFromValue(Schema.String)
 
-const drawn = (view: (h: Html.H<never>) => ReturnType<typeof page>) =>
+const drawn = (view: (h: Html.H<never>) => View.Content<never>) =>
   HtmlServer.renderToHtml(
     Html.component({ name: "Page", model: Schema.Null, message: Schema.Never }).make({
       init: () => null,
@@ -19,7 +20,7 @@ const drawn = (view: (h: Html.H<never>) => ReturnType<typeof page>) =>
   )
 const page = (h: Html.H<never>, form: Any) => root(form)(h.form).children(h.input)
 
-const refusal = (view: (h: Html.H<never>) => ReturnType<typeof page>, path: string) =>
+const refusal = (view: (h: Html.H<never>) => View.Content<never>, path: string) =>
   Effect.gen(function*() {
     const exit = yield* Effect.exit(drawn(view))
     const said = Exit.match(exit, {

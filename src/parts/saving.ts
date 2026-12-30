@@ -17,7 +17,7 @@ const FocusRefused = Command.make("OmegaForm.focusRefused", {}, () =>
  */
 export const saving = <T, A, R>(
   save: (value: T) => Command.Unmatched<A, { readonly errors: ReadonlyArray<Rejection> }, R, "Effect">
-): Plugin<"saving", R> => ({
+): Plugin<"saving", R, T> => ({
   ...savingWith<Plain, PlainProps, never, R>({
     save,
     saved: (session, { draft }) => ({ ...session, state: { ...session.state, baseline: draft } }),

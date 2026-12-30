@@ -13,7 +13,7 @@ export interface Around {
   readonly words: Words
 }
 
-export interface Described {
+export type Described = {
   /** For the control: it ties the hint, the error and the tip to it. */
   readonly "aria-describedby": string | undefined
 }
