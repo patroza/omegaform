@@ -61,9 +61,11 @@ export const listen = async () => {
   const saved: Array<string> = []
 
   const draw = async (way: string, answer?: Server.Answer) => {
-    const rendered = await Effect.runPromise(HtmlServer.renderToHtml(ContactPage, answer === undefined ? {} : { answer }))
+    const props = answer === undefined ? {} : { answer }
+    const rendered = await Effect.runPromise(HtmlServer.renderToHtml(ContactPage, props))
     const script = way === "plain" ? "" : `<script type="module" src="/${way}.js"></script>`
-    const page = `<!doctype html><html lang="en"><head><title>Contact</title></head><body><div id="app"><!--app-html--></div>${script}</body></html>`
+    const head = `<!doctype html><html lang="en"><head><title>Contact</title></head>`
+    const page = `${head}<body><div id="app"><!--app-html--></div>${script}</body></html>`
     return HtmlServer.document(page, rendered)
   }
 
