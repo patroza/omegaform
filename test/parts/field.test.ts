@@ -101,10 +101,9 @@ it.effect("offers the choices of a field and marks the chosen one", () =>
 it.effect("gives label, control and error the ids of the page", () =>
   Effect.gen(function*() {
     const idOf = (path: string) => `contact-${path}`
-    const [last, first] = yield* Effect.all(
-      [Contact.pipe(Form.withIds(idOf)), Form.withIds(Contact, idOf)].map((Own) =>
-        drawn((h) => Own(h, { view: (form) => Form.root(form)(h.form).children(email(form)) }))
-      )
+    const [last, first] = yield* Effect.forEach(
+      [Contact.pipe(Form.withIds(idOf)), Form.withIds(Contact, idOf)],
+      (Own) => drawn((h) => Own(h, { view: (form) => Form.root(form)(h.form).children(email(form)) }))
     )
     assert.match(last ?? "", /<input[^>]*id="contact-email"/)
     assert.match(last ?? "", /<label[^>]*for="contact-email"/)
