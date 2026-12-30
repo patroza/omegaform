@@ -1,7 +1,8 @@
+import type { View as Handle } from "../Form.ts"
 import { Equal, Predicate } from "effect"
 import { View } from "effect/ui"
-import { contains, get, type Path } from "../core/path.ts"
-import type { Handle, Issue } from "./core.ts"
+import { contains, get, type Path } from "../../core/path.ts"
+import type { Issue } from "./core.ts"
 
 type Also = string | number | boolean | undefined
 

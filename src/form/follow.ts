@@ -106,15 +106,18 @@ export const followWith = <S extends Session, P extends HasInitial, Rp>(
     }
   }
 
-  const plugin: Plugin<S, P, Rp> = {
-    name: following.name,
-    begin: (_, before) =>
-      before !== undefined && following.of({ more: before })?.movingFocus === true ? { movingFocus: true } : undefined,
-    edited: (model, _, { typed = false }, around) => {
-      const next = typed ? put(model, { typing: true }) : model
+  const plugin: Plugin<S, P, Rp> = (self) => ({
+    ...self,
+    again: (before) => {
+      const { movingFocus } = following.of({ more: before }) ?? {}
+      return following.put({ more: self.again(before) }, movingFocus === true ? { movingFocus } : undefined).more
+    },
+    edited: (before, edit, around) => {
+      const model = self.edited(before, edit, around)
+      const next = edit.typed === true ? put(model, { typing: true }) : model
       return isSaving(model) ? next : settled(next, around)
     }
-  }
+  })
 
   const saving: Pick<SavingOptions<S, P, Rp, never>, "after" | "refused" | "settled"> = {
     after: (model, { isCurrent, ...sent }, around) => {

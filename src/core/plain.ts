@@ -9,10 +9,7 @@ import { child, contains, get, isIndex, remove, segments, set } from "./path.ts"
  */
 
 /** What is wrong at a path. It has no words of its own: whoever shows it brings them. */
-export interface Issue {
-  readonly path: string
-  readonly issue: SchemaIssue.Issue | WrittenText
-}
+export type Issue = { readonly path: string } & ({ readonly issue: SchemaIssue.Issue } | WrittenText)
 
 /** What the schema takes from a draft, once every step of a transformation is followed back. */
 export const encodedSide = (ast: AST.AST): AST.AST => ast.encoding?.at(-1)?.to ?? ast

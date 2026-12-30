@@ -31,7 +31,6 @@ export interface Model<S extends Session = Session> {
 
 /** Where a plug-in keeps its own state. `undefined` until it has any. */
 export const slot = <V extends object>(name: string) => ({
-  name,
   // SAFETY: only this slot writes under its name.
   of: ({ more }: Pick<Model, "more">): V | undefined => more[name] as never,
   put: <M extends Pick<Model, "more">>(model: M, value: V | undefined): M => {
@@ -72,7 +71,7 @@ export type Step<S extends Session, P, Rp, V, R = never> = (
   around: Around<S, P, Rp>
 ) => Next<S, R>
 
-type Submit<S extends Session, P, Rp, R> = (model: Model<S>, around: Around<S, P, Rp>) => Next<S, R>
+export type Submit<S extends Session, P, Rp, R> = (model: Model<S>, around: Around<S, P, Rp>) => Next<S, R>
 
 /** A command that only moves the focus. */
 export type Focus = Command.Issued<Component.Noop, never, never, "Effect">
@@ -88,17 +87,21 @@ export interface Reader<S extends Session, P, Rp> {
 }
 
 /** Where a feature takes part. Each seam is there for a feature of today. */
-export interface Plugin<S extends Session, P, Rp, R = never> {
-  readonly name: string
-  /** What it keeps from the start. `before` is what it kept, when the form starts again. */
-  readonly begin?: (props: P, before: Model<S>["more"] | undefined) => object | undefined
+export interface Seams<S extends Session, P, Rp, R = never> {
+  /** What the plug-ins keep from the start. */
+  readonly begin: (props: P) => Model<S>["more"]
+  /** What the plug-ins still keep when the form starts again. */
+  readonly again: (before: Model<S>["more"]) => Model<S>["more"]
   /** After an edit. */
-  readonly edited?: (model: Model<S>, before: Model<S>, edit: Edit, around: Around<S, P, Rp>) => Model<S>
-  /** Around a submit: `next` checks the values, and answers `submitted` when they are right. */
-  readonly submit?: <N>(next: Submit<S, P, Rp, N>) => Submit<S, P, Rp, N | R>
+  readonly edited: (model: Model<S>, edit: Edit, around: Around<S, P, Rp>) => Model<S>
+  /** Checks the values, and answers `submitted` when they are right. */
+  readonly submit: Submit<S, P, Rp, R>
   /** What the form reads from above it, and tells it. */
-  readonly reads?: Component.SharedReads
+  readonly reads: Component.SharedReads
 }
+
+/** A feature: it takes a form and returns it with one feature more, so `pipe` puts them together. */
+export type Plugin<S extends Session, P, Rp, R = never> = <R0>(self: Seams<S, P, Rp, R0>) => Seams<S, P, Rp, R0 | R>
 
 export const Message = UiSchema.TaggedEnum({
   ChangedField: { path: Schema.String, value: Schema.Unknown, typed: Schema.optional(Schema.Boolean) },
@@ -164,7 +167,9 @@ export interface Outfit<Name extends string, S extends Session, P, Rp, Reads, Sh
   /** What the components inside tell the form. `Schema.Never` for nothing. */
   readonly reports: Schema.Codec<Rp>
   readonly reader: Reader<S, P, Rp>
-  readonly plugins: ReadonlyArray<Plugin<S, P, Rp, R>>
+  readonly plugins: Plugin<S, P, Rp, R>
+  /** What it reads from above it, whatever its plug-ins are. */
+  readonly reads?: Component.SharedReads | undefined
   /** Where the focus goes when something is wrong. */
   readonly focus: (collected: ReadonlyArray<Rp>) => Focus
   readonly changed?: ((props: P, previous: P) => Message | undefined) | undefined
@@ -186,17 +191,10 @@ export const formWith = <const Name extends string, S extends Session, P extends
   const { changed, focus, parts, plugins, props, reader, reports, share } = outfit
   type Seen = Around<Session, object, unknown>
 
-  const more = ({ props }: Pick<Seen, "props">, before?: Model["more"]): Model["more"] =>
-    Object.fromEntries(plugins.flatMap(({ begin, name }) => {
-      // SAFETY: it goes under the name of the plug-in, where only its slot opens it.
-      const kept: Kept | undefined = begin?.(props, before) as never
-      return kept === undefined ? [] : [[name, kept]]
-    }))
-
   const seen = ({ collected, props }: Pick<Seen, "collected" | "props">): Seen => ({
     collected,
     props,
-    again: (model, session) => ({ session, starts: model.starts + 1, more: more({ props }, model.more) })
+    again: (model, session) => ({ session, starts: model.starts + 1, more: again(model.more) })
   })
 
   const check: Submit<Session, object, unknown, never> = (model, { collected }) => {
@@ -206,10 +204,16 @@ export const formWith = <const Name extends string, S extends Session, P extends
       ? { model: next, run: [focus(collected)] }
       : { model: next, submitted: { value: value.value } }
   }
-  const submit = plugins.reduce((next, plugin) => plugin.submit?.(next) ?? next, check)
+  const { again, begin, edited, reads: found, submit } = plugins({
+    begin: () => ({}),
+    again: () => ({}),
+    edited: (model) => model,
+    submit: check,
+    reads: outfit.reads ?? {}
+  })
 
   // SAFETY: only `share` looks at what is read, and it knows the names. Without a plug-in that reads, there are none.
-  const reads: AnyReads = Object.fromEntries(plugins.flatMap(({ reads = {} }) => Object.entries(reads))) as never
+  const reads: AnyReads = found as never
 
   const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.Unknown } })
 
@@ -234,16 +238,12 @@ export const formWith = <const Name extends string, S extends Session, P extends
     restore: false
   }).make({
     onPropsChange: changed,
-    init: ($) => ({ session: reader.begin($.props), starts: 0, more: more($) }),
+    init: ($) => ({ session: reader.begin($.props), starts: 0, more: begin($.props) }),
     update: {
       ChangedField: ($, edit) => {
         const around = seen($)
         const session = reader.edit($.model.session, edit, around)
-        if (session === undefined) return $.model
-        return plugins.reduce(
-          (model, plugin) => plugin.edited?.(model, $.model, edit, around) ?? model,
-          { ...$.model, session }
-        )
+        return session === undefined ? $.model : edited({ ...$.model, session }, edit, around)
       },
       Asked: ($, { step, value }) => answer($, step($.model, value, seen($))),
       SubmittedForm: ($) => answer($, submit($.model, seen($)))

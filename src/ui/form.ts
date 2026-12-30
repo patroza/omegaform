@@ -1,4 +1,5 @@
 import { Array as Arr, Console, Effect, Option, Predicate, Result, Schema } from "effect"
+import { identity, pipe } from "effect/Function"
 import { Command, Component, Renderer, UiSchema, type View } from "effect/ui"
 import { FormFocusInvalid } from "effect/ui/kit"
 import { tagAt, withoutPending } from "../core/draft.ts"
@@ -455,17 +456,17 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     }
   }
 
-  const leftOut: FullPlugin = {
-    name: missing.name,
-    edited: (model, _, __, { collected }) => withMissing(model, collected),
-    submit: (next) => (model, around) => {
+  const leftOut: FullPlugin = (self) => ({
+    ...self,
+    edited: (model, edit, around) => withMissing(self.edited(model, edit, around), around.collected),
+    submit: (model, around) => {
       if (lists) {
         // A default may have changed since this draft was last checked, even by another form.
         omission.forget(model.session.state.draft)
         decoder.forget(model.session.state.draft)
       }
       const found = missingIn(model.session.state, around.collected)
-      const after = next(missing.put(model, found.length === 0 ? undefined : found), around)
+      const after = self.submit(missing.put(model, found.length === 0 ? undefined : found), around)
       if (after.submitted === undefined) {
         const names = Arr.dedupe(found.map(nameOf))
         return names.length === 0
@@ -477,13 +478,13 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
         ? { ...after, model: withoutRejections(after.model), run: [FocusSubmit.make()] }
         : after
     }
-  }
+  })
 
-  const listed: FullPlugin = {
-    name: removed.name,
-    edited: (model) => removed.put(model, undefined),
-    submit: (next) => (model, around) => next(removed.put(model, undefined), around)
-  }
+  const listed: FullPlugin = (self) => ({
+    ...self,
+    edited: (model, edit, around) => removed.put(self.edited(model, edit, around), undefined),
+    submit: (model, around) => self.submit(removed.put(model, undefined), around)
+  })
 
   const left: FullStep<string> = (model, path) => {
     const index = indexIn(model, path)
@@ -560,7 +561,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   }
   const follow = followInitial === false ? undefined : followWith<Kept, AnyProps, Report>(following)
 
-  const saves: FullPlugin<R> | undefined = save && savingWith<Kept, AnyProps, Report, R>({
+  const saves: FullPlugin<R> = save === undefined ? identity : savingWith<Kept, AnyProps, Report, R>({
     save,
     saved: (session, sent) => ({ ...session, state: saved(session.state, sent) }),
     focusRefused: (hasErrors, collected) =>
@@ -568,22 +569,12 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     ...follow?.saving
   })
 
-  const plugins: ReadonlyArray<FullPlugin<R>> = [
-    {
-      name: posted.name,
-      begin: ({ from }, before) => (before === undefined ? from : posted.of({ more: before })) && {}
-    },
-    leftOut,
-    listed,
-    refusedBefore(
-      ({ from: { kept, rejected = [] } = {} }) =>
-        kept === undefined ? rejected : rejected.map((error) => ({ ...error, path: onPage(kept, error.path) })),
-      saves
-    ),
-    ...follow === undefined ? [] : [follow.plugin],
-    leavingWith({ restart: restarted, asks: ({ askBeforeLeaving = true }) => askBeforeLeaving }),
-    ...provided === undefined ? [] : [{ name: "texts", reads: provided.reads }]
-  ]
+  const fromPosted: FullPlugin = (self) => ({
+    ...self,
+    begin: (props) => posted.put({ more: self.begin(props) }, props.from && {}).more,
+    again: (before) => posted.put({ more: self.again(before) }, posted.of({ more: before })).more
+  })
+  const withTexts: FullPlugin = (self) => ({ ...self, reads: { ...self.reads, ...provided?.reads } })
 
   const props: Schema.Codec<FormProps<E>> = Schema.Struct({
     askBeforeLeaving: Schema.optional(Schema.Boolean),
@@ -597,7 +588,20 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     props,
     reports: Report,
     reader,
-    plugins,
+    plugins: (self) =>
+      pipe(
+        self,
+        fromPosted,
+        leftOut,
+        listed,
+        saves,
+        refusedBefore<Kept, AnyProps, Report>(({ from: { kept, rejected = [] } = {} }) =>
+          kept === undefined ? rejected : rejected.map((error) => ({ ...error, path: onPage(kept, error.path) }))
+        ),
+        follow?.plugin ?? identity,
+        leavingWith({ restart: restarted, asks: ({ askBeforeLeaving = true }) => askBeforeLeaving }),
+        withTexts
+      ),
     focus: (collected) => FocusErrors.make({ summary: summaryOf(collected) }),
     changed: follow?.changed,
     share,

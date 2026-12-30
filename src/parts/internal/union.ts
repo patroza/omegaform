@@ -1,6 +1,7 @@
-import { type At, child, type Path } from "../core/path.ts"
-import type { Tagged, TagOf } from "../core/shape.ts"
-import type { Handle } from "./core.ts"
+import type { View as Handle } from "../Form.ts"
+import { type At, child, type Path } from "../../core/path.ts"
+import type { Tagged, TagOf } from "../../core/shape.ts"
+import type {  } from "./core.ts"
 import type { Option } from "./choice.ts"
 import { type Field, field } from "./field.ts"
 

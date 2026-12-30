@@ -1,6 +1,6 @@
 import type { View } from "effect/ui"
-import { parseNumber } from "../core/number.ts"
-import { wired } from "../form/wired.ts"
+import { parseNumber } from "../../core/number.ts"
+import { wired } from "../../form/wired.ts"
 import { type Any, write } from "./core.ts"
 import type { Field } from "./field.ts"
 

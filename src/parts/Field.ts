@@ -1,0 +1,54 @@
+/**
+ * One field of a form.
+ *
+ * `text` draws a field with its label, description and error. `make` gives the pieces, for markup of your own.
+ */
+import type { View as UiView } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import type { At, Path } from "../core/path.ts"
+import type { View } from "./Form.ts"
+import { field, type Field as Internal } from "./internal/field.ts"
+import { frame } from "./internal/frame.ts"
+
+/** A field: its value, its errors, and the part that wires a control to it. */
+export interface Field<V> extends Internal<V> {}
+
+export interface Options {
+  readonly label: string
+  /** What people need to know before they fill in the field. */
+  readonly description?: string | undefined
+  /** An `h.textarea` or an `h.select` in place of the `<input>`. */
+  readonly control?: UiView.PartTarget<"input" | "textarea" | "select"> | undefined
+}
+
+/**
+ * The field at `path`.
+ *
+ * @category constructors
+ */
+export const make: <T, E, Has extends string, const P extends { readonly [K in Path<E>]: K }[Path<E>]>(
+  form: View<T, E, Has>,
+  path: P
+) => Field<At<E, P>> = field
+
+/**
+ * Draws a text field with its label, its description and its error.
+ *
+ * @category parts
+ */
+export const text = <M, T, E, Has extends string>(
+  h: Html.H<M>,
+  form: View<T, E, Has> & View.Any<"Form.withMessages">,
+  // Written out here, not as a type of its own: a wrong name then gets an error that lists the right ones.
+  path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
+  { control = h.input, ...around }: Options
+): UiView.Content<M> => {
+  const found: Field<string> = field(form, path as never) as never
+  return frame(
+    h,
+    form,
+    found,
+    around,
+    (describedBy) => found.control(control.attr("aria-describedby", describedBy) as typeof control) as never
+  )
+}

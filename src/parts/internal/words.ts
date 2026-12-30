@@ -1,6 +1,6 @@
 import { Predicate, type SchemaIssue } from "effect"
-import { filterMeta } from "../core/meta.ts"
-import type { Params, ValidationKey } from "../core/trans.ts"
+import { filterMeta } from "../../core/meta.ts"
+import type { Params, ValidationKey } from "../../core/trans.ts"
 import type { Issue } from "./core.ts"
 
 /** Says what is wrong. An issue has no words of its own, so nothing shows one without this. */
@@ -46,8 +46,9 @@ const texts: Partial<Record<ValidationKey, (params: Params) => string>> = {
 }
 
 /** The library's English. The schema's own words win. */
-export const english: Words = ({ issue }) => {
-  if (!("_tag" in issue)) return issue.message
+export const english: Words = (one) => {
+  if ("message" in one) return one.message
+  const { issue } = one
   const own = ownWords(issue)
   if (own !== undefined) return own
   const [key, params] = keyOf(issue)

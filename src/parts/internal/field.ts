@@ -1,8 +1,9 @@
+import type { View as Handle } from "../Form.ts"
 import { Predicate } from "effect"
 import type { View } from "effect/ui"
-import { wired } from "../form/wired.ts"
-import { type At, get, type Path } from "../core/path.ts"
-import { type Handle, type Issue, write } from "./core.ts"
+import { wired } from "../../form/wired.ts"
+import { type At, get, type Path } from "../../core/path.ts"
+import { type Issue, write } from "./core.ts"
 
 export interface Field<V> {
   readonly path: string

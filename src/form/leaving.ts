@@ -14,9 +14,10 @@ export const leavingWith = <S extends Session, P, Rp>(
 ): Plugin<S, P, Rp> => {
   const discarded: Step<S, P, Rp, undefined> = (model, value, around) =>
     isAsked(around.props) ? restart(model, value, around) : { model }
-  return {
-    name: "leaving",
+  return (self) => ({
+    ...self,
     reads: {
+      ...self.reads,
       leaving: {
         provider: LeavingKey,
         optional: true,
@@ -32,5 +33,5 @@ export const leavingWith = <S extends Session, P, Rp>(
         onChange: () => asks(discarded)
       }
     }
-  }
+  })
 }
