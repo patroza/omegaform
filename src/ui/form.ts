@@ -1,5 +1,5 @@
 import { Array as Arr, Console, Effect, Option, Predicate, Result, Schema } from "effect"
-import { Command, Component, Renderer, UiSchema, View } from "effect/ui"
+import { Command, Component, Renderer, UiSchema, type View } from "effect/ui"
 import { FormFocusInvalid } from "effect/ui/kit"
 import { tagAt, withoutPending } from "../core/draft.ts"
 import { describe, lookup, type Node as MetaNode } from "../core/meta.ts"
@@ -362,14 +362,11 @@ type FullModel = Model<Kept>
 type FullStep<V> = Step<Kept, AnyProps, Report, V>
 type FullPlugin<R = never> = Plugin<Kept, AnyProps, Report, R>
 
-const isModel = (value: unknown): value is FullModel =>
-  Predicate.isObject(value) && "session" in value && "starts" in value && "more" in value
-
 const removed = slot<Removed>("rows")
 /** The paths, with row keys, left out without a value when the last submit stopped. */
 const missing = slot<ReadonlyArray<string>>("missing")
 /** Kept in the model, since the browser goes on from the state of the server without its `from`. */
-const posted = slot<true>("posted")
+const posted = slot<object>("posted")
 
 const missingOf = (model: FullModel) => missing.of(model) ?? []
 
@@ -452,7 +449,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       messages: messagesByPath(errors),
       isValid: reported.length > 0 || (session.isValid === true && unfilledNow.length > 0) ? false : session.isValid,
       saving: isSaving(model),
-      isPosted: posted.of(model) === true,
+      isPosted: posted.of(model) !== undefined,
       removed: removed.of(model),
       trans,
       fields,
@@ -464,7 +461,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   }
 
   const reader: Reader<Kept, AnyProps, Report> = {
-    codec: travelling(isModel, "not the state of a form"),
+    codec: travelling<FullModel>(["session", "starts", "more"]),
     begin: ({ from, initial }) => from?.session ?? startSession<ValidationIssue>(root, initial),
     edit: (session, { path, value }, { collected }) => {
       const index = indexPath(session.state.rowKeys, path)
@@ -497,7 +494,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
       const after = next(missing.put(model, found.length === 0 ? undefined : found), around)
       if (after.submitted === undefined) {
         const names = Arr.dedupe(found.map(nameOf))
-        return names.length === 0 ? after : { ...after, run: [...after.run ?? [], LogMissing.make({ form: name, names })] }
+        return names.length === 0
+          ? after
+          : { ...after, run: [...after.run ?? [], LogMissing.make({ form: name, names })] }
       }
       // Enter in a row left out takes the focus away with it.
       return lists && save === undefined
@@ -579,10 +578,9 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
     restart: (session, { initial }) => followSession(root, session, initial),
     isBaseline: ({ state }, { initial }) => isBaseline(root, state, initial),
     isStart: ({ state }, { initial }) => isStart(root, state, initial),
-    answer: Predicate.isFunction(followInitial)
-      // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
-      ? ({ result, value }) => followInitial(result as A, value as T)
-      : undefined
+    // SAFETY: `result` is what `save` succeeded with, and `value` what it was given.
+    answer: ({ result, value }) =>
+      Predicate.isFunction(followInitial) ? followInitial(result as A, value as T) : undefined
   })
 
   const saves: FullPlugin<R> | undefined = save && savingWith<Kept, AnyProps, Report, R>({
@@ -594,7 +592,10 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
   })
 
   const plugins: ReadonlyArray<FullPlugin<R>> = [
-    { name: posted.name, begin: ({ from }, before) => (before === undefined ? from : posted.of({ more: before })) && true },
+    {
+      name: posted.name,
+      begin: ({ from }, before) => (before === undefined ? from : posted.of({ more: before })) && {}
+    },
     leftOut,
     listed,
     refusedBefore(
@@ -616,8 +617,7 @@ export const formFor = <const Name extends string, T, E, A = T, R = never>(
 
   const made = formWith<Name, Kept, AnyProps, Report, { readonly shared: unknown }, Shared, FormParts<T, E>, A, R>({
     name,
-    // SAFETY: inside the form `initial` is any value: the reader gives it its place in the schema.
-    props: props as never,
+    props,
     reports: Report,
     reader,
     plugins,

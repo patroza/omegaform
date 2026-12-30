@@ -27,7 +27,8 @@ export interface Session<E extends { readonly path: string } = FieldError> {
  * The state of a form goes from the server to the browser with the page, so the form goes on from the elements and the
  * text already there. One with a value JSON can't say doesn't: the browser then draws the form from the start.
  */
-export const travelling = <S>(isState: (value: unknown) => value is S, refusal: string): Schema.Codec<S, unknown> => {
+export const travelling = <S extends object>(keys: ReadonlyArray<keyof S & string>): Schema.Codec<S, unknown> => {
+  const isState = (value: unknown): value is S => Predicate.isObject(value) && keys.every((key) => key in value)
   const forbid = (message: string) => Effect.fail(new SchemaIssue.Forbidden({ message }))
   return Schema.declare(isState, {
     toCodecJson: () =>
@@ -36,7 +37,7 @@ export const travelling = <S>(isState: (value: unknown) => value is S, refusal: 
         SchemaTransformation.transformEffect({
           decode: (json) => {
             const state = fromJson(json)
-            return isState(state) ? Effect.succeed(state) : forbid(refusal)
+            return isState(state) ? Effect.succeed(state) : forbid("not the state of a form")
           },
           encode: (state) =>
             Option.match(toJson(state), {
@@ -49,10 +50,7 @@ export const travelling = <S>(isState: (value: unknown) => value is S, refusal: 
 }
 
 export const sessionSchema = <E extends { readonly path: string } = FieldError>() =>
-  travelling(
-    (value: unknown): value is Session<E> => Predicate.isObject(value) && "state" in value && "shown" in value,
-    "not the state of a form"
-  )
+  travelling<Session<E>>(["state", "shown"])
 
 export const Session = sessionSchema()
 

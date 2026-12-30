@@ -1,7 +1,18 @@
 import { Effect, Option } from "effect"
 import { Command, Component, Renderer, type View } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { asks, type Focus, type Model, type Next, type Parts, type Plugin, Root, type Session, slot, type Step } from "./form.ts"
+import {
+  asks,
+  type Focus,
+  type Model,
+  type Next,
+  type Parts,
+  type Plugin,
+  Root,
+  type Session,
+  slot,
+  type Step
+} from "./form.ts"
 
 export interface Rejection {
   readonly path: string
@@ -28,8 +39,8 @@ export const rejectedIn = (model: Pick<Model, "more">): ReadonlyArray<Rejection>
 
 /** The reason of the refusal in `before` stays, but not on fields that now hold other values. */
 export const keepReason = <M extends Pick<Model, "more">>(model: M, before: M): M => {
-  const { rejected, ...kept } = saving.of(before) ?? {}
-  return saving.put(model, rejected === undefined ? kept : { ...kept, rejected: rejected.filter(({ path }) => path === "") })
+  const rejected = rejectedIn(before).filter(({ path }) => path === "")
+  return saving.put(model, { ...saving.of(before), rejected })
 }
 
 export const withoutRejections = <M extends Pick<Model, "more">>(model: M): M => {
@@ -84,8 +95,12 @@ interface Answer {
   readonly value: unknown
 }
 
+interface Refusal {
+  readonly errors: ReadonlyArray<Rejection>
+}
+
 export interface SavingOptions<S extends Session, P, Rp, R> {
-  readonly save: (value: never) => Command.Unmatched<unknown, { readonly errors: ReadonlyArray<Rejection> }, R, "Effect">
+  readonly save: (value: never) => Command.Unmatched<unknown, Refusal, R, "Effect">
   /** What was sent is the new start of the form. */
   readonly saved: (session: S, sent: S["state"]) => S
   /** After a save. `isCurrent` is `false` when the form started again meanwhile. */

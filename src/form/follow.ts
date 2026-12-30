@@ -1,6 +1,17 @@
 import { Effect, Equal, Option } from "effect"
 import { Command, Renderer } from "effect/ui"
-import { asks, type Around, isDirty, type Message, type Model, type Plugin, Root, type Session, slot, type Step } from "./form.ts"
+import {
+  type Around,
+  asks,
+  isDirty,
+  type Message,
+  type Model,
+  type Plugin,
+  Root,
+  type Session,
+  slot,
+  type Step
+} from "./form.ts"
 import { isSaving, keepReason, type Rejection, type SavingOptions } from "./saving.ts"
 
 interface Following {
@@ -36,12 +47,17 @@ interface HasInitial {
   readonly initial?: unknown
 }
 
+interface Answer {
+  readonly result: unknown
+  readonly value: unknown
+}
+
 interface FollowOptions<S extends Session> {
   readonly restart: (session: S, start: { readonly initial?: unknown }) => S
   readonly isBaseline: (session: S, start: { readonly initial?: unknown }) => boolean
   readonly isStart: (session: S, start: { readonly initial?: unknown }) => boolean
   /** What `save` answered as the new `initial`, or `undefined`. */
-  readonly answer?: ((answer: { readonly result: unknown; readonly value: unknown }) => unknown) | undefined
+  readonly answer?: ((answer: Answer) => HasInitial["initial"]) | undefined
 }
 
 /** Starts again when `initial` changes, as soon as nothing is unsaved and nobody is writing. */

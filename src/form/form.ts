@@ -19,11 +19,11 @@ export interface Model<S extends Session = Session> {
   /** How often the form started again. */
   readonly starts: number
   /** What the plug-ins keep, by name: see `slot`. */
-  readonly more: Readonly<Record<string, unknown>>
+  readonly more: Readonly<Record<string, object>>
 }
 
 /** Where a plug-in keeps its own state. `undefined` until it has any. */
-export const slot = <Kept>(name: string) => ({
+export const slot = <Kept extends object>(name: string) => ({
   name,
   // SAFETY: only this slot writes under its name.
   of: ({ more }: Pick<Model, "more">) => more[name] as Kept | undefined,
@@ -82,7 +82,7 @@ export interface Reader<S extends Session, P, Rp> {
 export interface Plugin<S extends Session, P, Rp, R = never> {
   readonly name: string
   /** What it keeps from the start. `before` is what it kept, when the form starts again. */
-  readonly begin?: (props: P, before: Model<S>["more"] | undefined) => unknown
+  readonly begin?: (props: P, before: Model<S>["more"] | undefined) => object | undefined
   /** After an edit. */
   readonly edited?: (model: Model<S>, before: Model<S>, edit: Edit, around: Around<S, P, Rp>) => Model<S>
   /** Around a submit: `next` checks the values, and answers `submitted` when they are right. */
@@ -91,11 +91,9 @@ export interface Plugin<S extends Session, P, Rp, R = never> {
   readonly reads?: Component.SharedReads
 }
 
-const isStep = (_: unknown): _ is Step<Session, unknown, unknown, unknown> => true
-
 export const Message = UiSchema.TaggedEnum({
   ChangedField: { path: Schema.String, value: Schema.Unknown, typed: Schema.optional(Schema.Boolean) },
-  Asked: { step: Schema.declare(isStep), value: Schema.Unknown },
+  Asked: { step: Schema.declare((_): _ is Step<Session, unknown, unknown, unknown> => true), value: Schema.Unknown },
   SubmittedForm: {}
 })
 export type Message = typeof Message.Type
@@ -120,9 +118,12 @@ const postedByDefault = <R>(part: View.Part<"form", [], R>) =>
   View.wrapPart(part, <B extends View.PartTarget<"form">>(element: B): ReturnType<B["attr"]> =>
     // SAFETY: a builder's `attr` returns the same builder.
     // HTML ignores the case of a name, so `METHOD` is a method too.
-    part(View.isElementBuilder(element) && Object.keys(element.elementAttrs).some((name) => name.toLowerCase() === "method")
-      ? element
-      : element.attr("method", "post") as B))
+    part(
+      View.isElementBuilder(element)
+        && Object.keys(element.elementAttrs).some((name) => name.toLowerCase() === "method")
+        ? element
+        : element.attr("method", "post") as B
+    ))
 
 /** The `<form>`. `left` is sent when the focus leaves a control. */
 export const rootPart = (
@@ -165,6 +166,10 @@ export interface Outfit<Name extends string, S extends Session, P, Rp, Reads, Sh
   readonly parts: (p: Parts<P>, shared: Shares, model: Model<S>) => Ps
 }
 
+type AnyReads = {
+  readonly any: { readonly provider: Component.SharedKey<string, unknown>; readonly optional: true }
+}
+
 /** The one form component: the values, the update loop and the seams. It knows no plug-in and no reader. */
 export const formWith = <const Name extends string, S extends Session, P extends object, Rp, Reads, Shares, Ps, A, R>(
   given: Outfit<Name, S, P, Rp, Reads, Shares, Ps, R>
@@ -189,11 +194,22 @@ export const formWith = <const Name extends string, S extends Session, P extends
   const check: Submit<Session, object, unknown, never> = (model, { collected }) => {
     const { session, value } = reader.submit(model)
     const next = { ...model, session }
-    return Option.isNone(value) ? { model: next, run: [focus(collected)] } : { model: next, submitted: { value: value.value } }
+    return Option.isNone(value)
+      ? { model: next, run: [focus(collected)] }
+      : { model: next, submitted: { value: value.value } }
   }
   const submit = plugins.reduce((next, plugin) => plugin.submit?.(next) ?? next, check)
 
+  // SAFETY: only `share` looks at what is read, and it knows the names. Without a plug-in that reads, there are none.
+  const reads: AnyReads = Object.fromEntries(plugins.flatMap(({ reads = {} }) => Object.entries(reads))) as never
+
   const Events = UiSchema.TaggedEnum({ Submitted: { value: Schema.Unknown } })
+
+  type Current = Component.Step<Model, Message, typeof Events.Type>
+  const answer = ($: Current, { model, run = [], submitted }: Next<Session>) => {
+    const next = $.set(model).run(...run)
+    return submitted === undefined ? next : next.emit(Events.Submitted(submitted))
+  }
 
   const Form = Html.component({
     name: outfit.name,
@@ -206,26 +222,23 @@ export const formWith = <const Name extends string, S extends Session, P extends
       receives: ["ChangedField", "Asked"],
       ...(reports === undefined ? {} : { collects: { schema: reports } })
     },
-    reads: Object.assign({}, ...plugins.map(({ reads }) => reads)),
+    reads,
     restore: false
   }).make({
     onPropsChange: changed,
     init: ($) => ({ session: reader.begin($.props), starts: 0, more: more($.props) }),
-    update: ($, message) => {
-      const around = seen($)
-      if (message._tag === "ChangedField") {
-        const session = reader.edit($.model.session, message, around)
+    update: {
+      ChangedField: ($, edit) => {
+        const around = seen($)
+        const session = reader.edit($.model.session, edit, around)
         if (session === undefined) return $.model
         return plugins.reduce(
-          (model, plugin) => plugin.edited?.(model, $.model, message, around) ?? model,
+          (model, plugin) => plugin.edited?.(model, $.model, edit, around) ?? model,
           { ...$.model, session }
         )
-      }
-      const { model, run = [], submitted } = message._tag === "Asked"
-        ? message.step($.model, message.value, around)
-        : submit($.model, around)
-      const next = $.set(model).run(...run)
-      return submitted === undefined ? next : next.emit(Events.Submitted(submitted))
+      },
+      Asked: ($, { step, value }) => answer($, step($.model, value, seen($))),
+      SubmittedForm: ($) => answer($, submit($.model, seen($)))
     },
     parts: (p, model) => parts(p, share(model, p, p.reads), model)
   })
