@@ -160,15 +160,17 @@ export const savingWith = <S extends Session, P, Rp, R>(
 }
 
 /** The errors a form starts with, when the browser posted it and the server refused it. */
-export const refusedBefore =
-  <S extends Session, P, Rp>(rejectedBy: (props: P) => ReadonlyArray<Rejection>): Plugin<S, P, Rp> => (self) => ({
-    ...self,
-    begin: (props) => {
-      const more = self.begin(props)
-      const rejected = rejectedBy(props)
-      return rejected.length === 0 ? more : saving.put({ more }, { rejected }).more
-    }
-  })
+export const refusedBefore = <S extends Session, P, Rp>(
+  rejectedBy: (props: P) => ReadonlyArray<Rejection>
+): Plugin<S, P, Rp> =>
+(self) => ({
+  ...self,
+  begin: (props) => {
+    const more = self.begin(props)
+    const rejected = rejectedBy(props)
+    return rejected.length === 0 ? more : saving.put({ more }, { rejected }).more
+  }
+})
 
 /** The submit button. It keeps the focus while saving, so it is never `disabled`. */
 export const submitPart = (

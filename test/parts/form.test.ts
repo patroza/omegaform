@@ -67,7 +67,8 @@ const OrderPage = Html.component({
         return root(form)(h.form).children(
           frame(h, form, name, { label: "Name", description: "As on the parcel" }, (described) =>
             checked(form, "name", name.control)(h.input.attr("aria-describedby", described))),
-          frame(h, form, note, { label: "Note" }, (described) => note.control(h.textarea.attr("aria-describedby", described))),
+          frame(h, form, note, { label: "Note" }, (described) =>
+            note.control(h.textarea.attr("aria-describedby", described))),
           frame(h, { messages: german }, count, { label: "Count" }, (described) =>
             number(form, count)(h.input.attr("aria-describedby", described))),
           people.rows.map((row) =>

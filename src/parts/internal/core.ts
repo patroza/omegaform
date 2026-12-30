@@ -92,7 +92,9 @@ const issuesIn = (result: Result.Result<unknown, ReadonlyArray<Issue>>): Readonl
 const pathsOf = (issues: ReadonlyArray<Issue>) => [...new Set(issues.map(({ path }) => path))]
 
 /** The component of a small form. */
-export const make = <R>({ codec, fills, idOf, issues, messages, name, plugin = identity, reads = around, schema }: Spec<R>) => {
+export const make = <R>(
+  { codec, fills, idOf, issues, messages, name, plugin = identity, reads = around, schema }: Spec<R>
+) => {
   const { ast } = schema
   const check = checkWith(schema)
   /** What is still wrong at the paths that show an error. */
@@ -112,7 +114,9 @@ export const make = <R>({ codec, fills, idOf, issues, messages, name, plugin = i
         const draft = fill(ast, (fills === undefined ? initial : fills(ast, initial)) ?? {})
         const secret = secretIn([ast], draft)
         if (secret !== undefined) {
-          throw new Error(`OmegaForm ${name}: "${secret}" is a secret. Leave it out of \`initial\`, which is in the server's page`)
+          throw new Error(
+            `OmegaForm ${name}: "${secret}" is a secret. Leave it out of \`initial\`, which is in the server's page`
+          )
         }
         return { state: { draft, baseline: draft, submitted: false, edited: [] }, shown: [] }
       },

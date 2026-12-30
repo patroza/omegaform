@@ -36,7 +36,7 @@ export const bare = (h: Html.H<never>) =>
       errors(h, form, { title: "Check", labels: {} })
       const [issue] = name.issues
       // @ts-expect-error an issue has no words, so it can't be shown as it is
-      const shown: string | undefined = issue?.issue
+      const shown: string | undefined = issue
       return h.div(
         shown,
         issue && english(issue),

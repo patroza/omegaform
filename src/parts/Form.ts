@@ -60,8 +60,9 @@ export declare namespace View {
   export interface Any<Has extends string = never> extends core.Any<Has> {}
 }
 
+// SAFETY: the types of a form come from its schema and its `with…` functions, which each say what they return.
 /** The form of `spec`. */
-const fromSpec = (spec: core.Spec<any>): any => Object.assign(core.make(spec), { [TypeId]: spec })
+const fromSpec = (spec: core.Spec<any>): never => Object.assign(core.make(spec), { [TypeId]: spec }) as never
 
 /**
  * Creates a form from a name and a Schema.

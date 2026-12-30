@@ -110,7 +110,9 @@ export const followWith = <S extends Session, P extends HasInitial, Rp>(
     ...self,
     again: (before) => {
       const more = self.again(before)
-      return following.of({ more: before })?.movingFocus === true ? following.put({ more }, { movingFocus: true }).more : more
+      return following.of({ more: before })?.movingFocus === true
+        ? following.put({ more }, { movingFocus: true }).more
+        : more
     },
     edited: (before, edit, around) => {
       const model = self.edited(before, edit, around)
