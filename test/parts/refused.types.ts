@@ -67,7 +67,7 @@ const name = Field.text("name", { label: "Name" })
 export const talks = (h: Html.H<never>) =>
   Talks(h, {
     view: (form) => {
-      const text = Field.text(form)
+      const text = Field.textWith(form)
       // @ts-expect-error no such field
       Field.text(form, "nam", { label: "Name" })
       // @ts-expect-error no such field, defined before the form was known
@@ -80,9 +80,7 @@ export const talks = (h: Html.H<never>) =>
       count(form)
       // @ts-expect-error a number isn't a text box, with the form bound
       text("count", { label: "Count" })
-      const bound: number | undefined = Field.make(form)("count").value
       return h.div(
-        String(bound),
         name(form),
         text("name", { label: "Name" }),
         Field.text(form, "name", { label: "Name" }),

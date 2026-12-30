@@ -3,13 +3,11 @@
  *
  * `text` draws a field with its label, description and error. `make` gives the pieces, for markup of your own.
  */
-import { Predicate } from "effect"
 import { dual } from "effect/Function"
 import type { View as UiView } from "effect/ui"
 import type { At, Path } from "../core/path.ts"
 import type { View } from "./Form.ts"
-import { bindable } from "./internal/bindable.ts"
-import { type Field as Internal, fieldAt } from "./internal/field.ts"
+import { field, type Field as Internal, fieldAt } from "./internal/field.ts"
 import { frame } from "./internal/frame.ts"
 import { h } from "./internal/html.ts"
 
@@ -24,48 +22,35 @@ export interface Options {
   readonly control?: UiView.PartTarget<"input" | "textarea" | "select"> | undefined
 }
 
-type FormFirst = [form: View.Any, path: string]
-type PathFirst = [path: string, form: View.Any]
+/** The fields of a form that hold text. */
+type TextPath<E> = { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>]
 
-// A form that is bound comes back from `dual` as the second argument.
-const isPathFirst = (args: FormFirst | PathFirst): args is PathFirst => Predicate.isString(args[0])
-
-/** Takes any form with a field at `P`. For another form, the error names the field. */
-type With<E, P extends string> = P extends Path<E> ? unknown : { readonly "~NoSuchField": P }
-
-/** Takes any form with a text at `P`. For another form, the error names the field. */
-type WithText<E, P extends string> =
-  & With<E, P>
-  & ([NonNullable<At<E, P>>] extends [string] ? unknown : { readonly "~NotText": P })
+/** Takes any form that has `P` among its `Names`. For another form, the error says what it got and what to use. */
+type With<P extends string, Names extends string> = P extends Names ? unknown
+  : { readonly "~NoSuchField": { readonly got: P; readonly use: Names } }
 
 /**
- * The field at `path`. With the form alone, it is bound to that form.
+ * The field at `path`.
  *
- * **Example** (Both orders, and a form bound once)
+ * **Example** (Getting a field)
  *
  * ```ts
  * Field.make(form, "email")
  * Field.make("email")(form)
- *
- * const field = Field.make(form)
- * field("email")
  * ```
  *
  * @category constructors
  */
 export const make: {
-  <const P extends string>(path: P): <T, E, Has extends string>(form: View<T, E, Has> & With<E, P>) => Field<At<E, P>>
-  <T, E, Has extends string>(
-    form: View<T, E, Has>
-  ): <const P extends { readonly [K in Path<E>]: K }[Path<E>]>(path: P) => Field<At<E, P>>
+  <const P extends string>(path: P): <T, E, Has extends string>(form: View<T, E, Has> & With<P, Path<E>>) => Field<At<E, P>>
   <T, E, Has extends string, const P extends { readonly [K in Path<E>]: K }[Path<E>]>(
     form: View<T, E, Has>,
     path: P
   ): Field<At<E, P>>
-} = dual(2, (...args: FormFirst | PathFirst) => isPathFirst(args) ? fieldAt(args[1], args[0]) : fieldAt(...args))
+} = dual(2, field)
 
 /**
- * Draws a text field with its label, its description and its error. With the form alone, it is bound to that form.
+ * Draws a text field with its label, its description and its error.
  *
  * **Example** (One field for several forms)
  *
@@ -76,14 +61,7 @@ export const make: {
  * email(form)
  * ```
  *
- * **Example** (A form bound once)
- *
- * ```ts
- * const text = Field.text(form)
- * text("name", { label: "Name" })
- * text("email", { label: "Email" })
- * ```
- *
+ * @see {@link textWith} to give the form once for many fields.
  * @category parts
  */
 export const text: {
@@ -91,19 +69,42 @@ export const text: {
     path: P,
     options: Options
   ): <T, E, Has extends string>(
-    form: View<T, E, Has> & View.Any<"Form.withMessages"> & WithText<E, P>
+    form: View<T, E, Has> & View.Any<"Form.withMessages"> & With<P, TextPath<E>>
   ) => UiView.Content<never>
   // The names are written out, not as a type of their own: a wrong name then gets an error that lists the right ones.
-  <T, E, Has extends string>(form: View<T, E, Has> & View.Any<"Form.withMessages">): (
-    path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
-    options: Options
-  ) => UiView.Content<never>
   <T, E, Has extends string>(
     form: View<T, E, Has> & View.Any<"Form.withMessages">,
     path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
     options: Options
   ): UiView.Content<never>
-} = bindable((form: View.Any, path: string, { control = h.input, ...around }: Options) => {
+} = dual(3, (form: View.Any, path: string, { control = h.input, ...around }: Options): UiView.Content<never> => {
   const found = fieldAt(form, path)
-  return frame(h, form, found, around, (describedBy) => found.control(control).attr("aria-describedby", describedBy))
+  return frame(
+    h,
+    form,
+    found,
+    around,
+    // SAFETY: an attribute doesn't change which element it is, and a text box sends the page no message of its own.
+    (describedBy) => found.control(control.attr("aria-describedby", describedBy) as typeof control) as never
+  )
 })
+
+/**
+ * `text` for one form, as `Effect.runForkWith` is `Effect.runFork` for one context.
+ *
+ * **Example** (A form with several fields)
+ *
+ * ```ts
+ * const text = Field.textWith(form)
+ *
+ * text("name", { label: "Name" })
+ * text("email", { label: "Email" })
+ * ```
+ *
+ * @category parts
+ */
+export const textWith = <T, E, Has extends string>(form: View<T, E, Has> & View.Any<"Form.withMessages">) =>
+(
+  path: { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [string] ? P : never }[Path<E>],
+  options: Options
+): UiView.Content<never> => text(form, path, options)

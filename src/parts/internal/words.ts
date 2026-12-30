@@ -21,14 +21,14 @@ const ownWords = (issue: SchemaIssue.Issue): string | undefined => {
 /** What an issue says, as a key and its values: a translation starts here. */
 export const keyOf = (issue: SchemaIssue.Issue): Said => {
   if (Predicate.isTagged(issue, "Encoding")) return keyOf(issue.issue)
-  const isEmpty = Predicate.isTagged(issue, "MissingKey") ||
-    Predicate.isTagged(issue, "InvalidType") && Predicate.isTagged(issue.ast, "String")
+  const isEmpty = Predicate.isTagged(issue, "MissingKey")
+    || (Predicate.isTagged(issue, "InvalidType") && Predicate.isTagged(issue.ast, "String"))
   if (isEmpty) return ["validation.empty", {}]
   if (Predicate.isTagged(issue, "Filter")) {
     const { id, payload } = filterMeta(issue.filter)
     const input = Predicate.isString(issue.input) ? issue.input.length : 0
     const isRange = id === "effect/schema/isBetweenLength"
-    if (id === "effect/schema/isMinLength" || isRange && input < Number(payload["minimum"])) {
+    if (id === "effect/schema/isMinLength" || (isRange && input < Number(payload["minimum"]))) {
       const minLength = Number(payload["minLength"] ?? payload["minimum"])
       return minLength === 1 ? ["validation.empty", {}] : ["validation.string.minLength", { minLength }]
     }

@@ -39,7 +39,7 @@ it.effect("draws the same text with the form first, last or bound", () =>
       drawn((h) =>
         Contact(h, {
           view: (form) => {
-            const text = Field.text(form)
+            const text = Field.textWith(form)
             return Form.root(form)(h.form).children(text("email", options))
           }
         })
@@ -59,16 +59,14 @@ it.effect("draws one field in several forms", () =>
     assert.match(html, /<input[^>]*name="email"/)
   }))
 
-it.effect("finds the same field with the form first, last or bound", () =>
-  Effect.gen(function*() {
-    yield* drawn((h) =>
-      Contact(h, {
-        props: { initial: { email: "ada@example.com", note: "" } },
-        view: (form) => {
-          const values = [Field.make(form, "email"), Field.make("email")(form), Field.make(form)("email")]
-          for (const { path, value } of values) assert.deepStrictEqual([path, value], ["email", "ada@example.com"])
-          return Form.root(form)(h.form).children(h.input)
-        }
-      })
-    )
-  }))
+it.effect("finds the same field with the form first or last", () =>
+  drawn((h) =>
+    Contact(h, {
+      props: { initial: { email: "ada@example.com", note: "" } },
+      view: (form) => {
+        const values = [Field.make(form, "email"), Field.make("email")(form)]
+        for (const { path, value } of values) assert.deepStrictEqual([path, value], ["email", "ada@example.com"])
+        return Form.root(form)(h.form).children(h.input)
+      }
+    })
+  ))
