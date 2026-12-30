@@ -73,14 +73,15 @@ const focusOf = (form: HTMLFormElement, button: HTMLButtonElement): Focused => {
 }
 
 const withFocus = (act: (focus: Focused) => Effect.Effect<unknown, never, Renderer.Refs>) =>
-  Renderer.Refs.use((refs) => Effect.all({ form: refs.lookup(Root), button: refs.lookup(SubmitButton) })).pipe(
-    Effect.flatMap(({ button, form }) =>
-      Option.isSome(form) && Option.isSome(button) && "ownerDocument" in button.value
-        ? act(focusOf(form.value, button.value))
-        : Effect.void
-    ),
-    Effect.as(Component.noop)
-  )
+  Effect.gen(function*() {
+    const refs = yield* Renderer.Refs
+    const form = yield* refs.lookup(Root)
+    const button = yield* refs.lookup(SubmitButton)
+    if (Option.isSome(form) && Option.isSome(button) && "ownerDocument" in button.value) {
+      yield* act(focusOf(form.value, button.value))
+    }
+    return Component.noop
+  })
 
 // The browser drops the focus of a field it disables.
 export const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
