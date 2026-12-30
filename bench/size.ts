@@ -9,6 +9,9 @@ import { gzipSync } from "node:zlib"
 import { build } from "vite"
 import { markPure } from "../scripts/mark-pure.ts"
 
+// Vitest sets it to "test", and a bundle then has the code for development.
+process.env["NODE_ENV"] = "production"
+
 const here = resolve(dirname(fileURLToPath(import.meta.url)), "..")
 
 /** Where each feature lives. An entry that doesn't name a feature must not load its module. */
