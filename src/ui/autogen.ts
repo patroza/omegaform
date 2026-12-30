@@ -7,9 +7,9 @@ import { type Block, outline } from "../core/outline.ts"
 import { isRowKey, type NamedPath, nameOf, type PathAt, segments } from "../core/path.ts"
 import { indexPath } from "../core/state.ts"
 import { type Classes, marked } from "./classes.ts"
-import { FormMessage, type Made, Report } from "./form.ts"
+import { type Made, Report } from "./form.ts"
 import type { inputFor } from "./input.ts"
-import { detect } from "./inputs/index.ts"
+import { detect } from "./inputs/detect.ts"
 import { addId, rowPartsFor } from "./rows.ts"
 import { sectionPartsFor } from "./sections.ts"
 
@@ -46,7 +46,7 @@ export interface AutoGenOptions<E, M, R> {
 
 export const autoGenFor = <const Name extends string, T, E, A, R>(
   name: Name,
-  { Form, i18nNamespace, readField, root }: Made<Name, T, E, A, R>,
+  { Form, did, i18nNamespace, readField, root }: Made<Name, T, E, A, R>,
   drawInput: ReturnType<typeof inputFor<Name, T, E, A, R, unknown>>["draw"],
   classes: Classes
 ) => {
@@ -78,10 +78,10 @@ export const autoGenFor = <const Name extends string, T, E, A, R>(
   }).make({
     init: () => null,
     update: {
-      AddedRow: ($, { path }) => $.send(Form, FormMessage.AddedRow({ path })),
-      RemovedRow: ($, { path }) => $.send(Form, FormMessage.RemovedRow({ path })),
-      AddedStruct: ($, { path }) => $.send(Form, FormMessage.AddedStruct({ path })),
-      RemovedStruct: ($, { path }) => $.send(Form, FormMessage.RemovedStruct({ path }))
+      AddedRow: ($, { path }) => $.send(Form, did.addedRow(path)),
+      RemovedRow: ($, { path }) => $.send(Form, did.removedRow(path)),
+      AddedStruct: ($, { path }) => $.send(Form, did.addedStruct(path)),
+      RemovedStruct: ($, { path }) => $.send(Form, did.removedStruct(path))
     },
     parts: (p) => {
       const { form } = p.reads

@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Predicate, type Redacted } from "effect"
+import { Predicate, type Redacted } from "effect"
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined
 
@@ -105,14 +105,19 @@ export const around = (path: string): ReadonlyArray<string> => {
 const hasOwn = (value: unknown, key: string): value is Readonly<Record<string, unknown>> =>
   Predicate.isObjectOrArray(value) && Object.hasOwn(value, key) && (!Array.isArray(value) || isIndex(key))
 
-const find = (value: unknown, path: string): Option.Option<unknown> =>
-  Arr.reduce(segments(path), Option.some(value), (found, key) =>
-    Option.flatMap(found, (current) => hasOwn(current, key) ? Option.some(current[key]) : Option.none()))
+const find = (value: unknown, path: string): { readonly value: unknown } | undefined => {
+  let current = value
+  for (const key of segments(path)) {
+    if (!hasOwn(current, key)) return undefined
+    current = current[key]
+  }
+  return { value: current }
+}
 
-export const has = (value: unknown, path: string): boolean => Option.isSome(find(value, path))
+export const has = (value: unknown, path: string): boolean => find(value, path) !== undefined
 
 /** The value at `path`, or `undefined` when a step is missing. `has` tells the two apart. */
-export const get = (value: unknown, path: string): unknown => Option.getOrUndefined(find(value, path))
+export const get = (value: unknown, path: string): unknown => find(value, path)?.value
 
 const withEntry = (container: unknown, key: string, next: unknown): unknown => {
   if (Array.isArray(container) || (isIndex(key) && !Predicate.isObjectOrArray(container))) {

@@ -1,4 +1,4 @@
-import { Array as Arr, Equal, Match, Option, pipe, Predicate } from "effect"
+import { Array as Arr, Equal, Match, Predicate } from "effect"
 import { clear, initDraft, structAt, write } from "./draft.ts"
 import { lookup, type Node } from "./meta.ts"
 import { child, contains, get, has, isIndex, isRowKey, nameOf, remove, segments } from "./path.ts"
@@ -42,26 +42,18 @@ export const rowPath = (rowKeys: RowKeys, path: string): string =>
     return child(keyPath, key === undefined ? segment : `#${key}`)
   }, "")
 
-const rowIndex = (rowKeys: RowKeys, array: string, rowKey: string): Option.Option<string> =>
-  pipe(
-    keysAt(rowKeys, rowPath(rowKeys, array)) ?? [],
-    Arr.findFirstIndex((key) => `#${key}` === rowKey),
-    Option.map(String)
-  )
-
 /** The other way round. `undefined` when the row is gone. A path without keys comes back as it is. */
-export const indexPath = (rowKeys: RowKeys, path: string): string | undefined =>
-  pipe(
-    segments(path),
-    Arr.reduce(Option.some(""), (found, segment) =>
-      Option.flatMap(found, (around) =>
-        pipe(
-          Option.liftPredicate(segment, Predicate.not(isRowKey)),
-          Option.orElse(() => rowIndex(rowKeys, around, segment)),
-          Option.map((name) => child(around, name))
-        ))),
-    Option.getOrUndefined
-  )
+export const indexPath = (rowKeys: RowKeys, path: string): string | undefined => {
+  let found = ""
+  for (const segment of segments(path)) {
+    const index = isRowKey(segment)
+      ? (keysAt(rowKeys, rowPath(rowKeys, found)) ?? []).findIndex((key) => `#${key}` === segment)
+      : segment
+    if (index === -1) return undefined
+    found = child(found, String(index))
+  }
+  return found
+}
 
 /** The paths that still exist once the rows went from `before` to `after`, each following its row. */
 export const followRows = (before: RowKeys, after: RowKeys, paths: Iterable<string>): ReadonlyArray<string> =>
@@ -312,7 +304,7 @@ export const rows = (state: FormState, path: string): ReadonlyArray<Row> =>
   }))
 
 /** Hides those on a changed path, inside it or around it. Adding or taking out a row changes the whole array. */
-export const rejections = <E extends FieldError>(state: FormState, rejected: ReadonlyArray<E>): ReadonlyArray<E> =>
+export const rejections = <E extends FieldError>(state: Pick<FormState, "edited">, rejected: ReadonlyArray<E>): ReadonlyArray<E> =>
   rejected.filter(({ path }) =>
     !state.edited.some((changed) => contains(changed, path) || (path !== "" && contains(path, changed)))
   )

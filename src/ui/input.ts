@@ -10,8 +10,9 @@ import { type Path, segments } from "../core/path.ts"
 import { indexPath } from "../core/state.ts"
 import type { Classes } from "./classes.ts"
 import { controlAttrs, guides, isLocked, RowsToAdd, withAttrs } from "./field.ts"
-import { FormMessage, type Made, Report } from "./form.ts"
-import { detect } from "./inputs/index.ts"
+import { Message } from "../form/form.ts"
+import { type Made, Report } from "./form.ts"
+import { detect } from "./inputs/detect.ts"
 import { NumericProps } from "./inputs/number.ts"
 import { ChoiceTextsProps, OptionProps } from "./options.ts"
 import {
@@ -63,7 +64,7 @@ export interface Typed<T> extends InputOptions {
 
 export const inputFor = <const Name extends string, T, E, A, R, Reg>(
   name: Name,
-  { Form, readField }: Made<Name, T, E, A, R>,
+  { Form, did, readField }: Made<Name, T, E, A, R>,
   registry: Reg & Inputs,
   wrapper: Wrapper,
   classes: Classes
@@ -115,9 +116,9 @@ export const inputFor = <const Name extends string, T, E, A, R, Reg>(
   }).make({
     init: () => null,
     update: {
-      Changed: ($, { value }) => $.send(Form, FormMessage.ChangedField({ path: $.props.target, value, typed: true })),
-      Cleared: ($) => $.send(Form, FormMessage.ChangedField({ path: $.props.target, value: undefined, typed: true })),
-      Left: ($) => $.props.guides ? $.send(Form, FormMessage.LeftField({ path: $.props.target })) : $.model
+      Changed: ($, { value }) => $.send(Form, Message.ChangedField({ path: $.props.target, value, typed: true })),
+      Cleared: ($) => $.send(Form, Message.ChangedField({ path: $.props.target, value: undefined, typed: true })),
+      Left: ($) => $.props.guides ? $.send(Form, did.left($.props.target)) : $.model
     },
     view: (h) => {
       const { attrs: extra, guides: _, optional, target: __, value: held, ...field } = h.props

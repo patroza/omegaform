@@ -122,6 +122,8 @@ SignupForm.Form(h, {
 
 For all the options, each with an example, see [AutoGen](https://makhbeth.github.io/omegaform/?path=/docs/omegaform-autogen-basics--docs).
 
+If a page has to stay small, load only the features it uses: see [The small form](docs/small-form.md).
+
 ## Principles
 
 - **User-centric.** The needs of the person who fills in the form come before the convenience of the developer. The [UX principles](#ux-principles) explain what that means in practice.
