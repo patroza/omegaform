@@ -29,6 +29,11 @@ export const bare = (h: Html.H<never>) =>
       Field.make(form, "count").control(h.input)
       // @ts-expect-error a yes or no isn't a text box
       Field.make(form, "on").control(h.input)
+      // @ts-expect-error no such field, with the form last
+      Field.make("nam")(form)
+      const count: number | undefined = Field.make("count")(form).value
+      // @ts-expect-error the value of a field has the type of its schema, with the form last too
+      const text: string | undefined = Field.make("count")(form).value
       const name = Field.make(form, "name")
       // @ts-expect-error nobody brings the words of an error
       Field.text(h, form, "name", { label: "Name" })
@@ -39,6 +44,8 @@ export const bare = (h: Html.H<never>) =>
       const shown: string | undefined = issue
       return h.div(
         shown,
+        text,
+        String(count),
         issue && english(issue),
         checked(form, "name", name.control)(h.input),
         number(form, Field.make(form, "count"))(h.input)

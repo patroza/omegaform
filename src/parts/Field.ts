@@ -3,6 +3,7 @@
  *
  * `text` draws a field with its label, description and error. `make` gives the pieces, for markup of your own.
  */
+import { dual } from "effect/Function"
 import type { View as UiView } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { At, Path } from "../core/path.ts"
@@ -21,15 +22,21 @@ export interface Options {
   readonly control?: UiView.PartTarget<"input" | "textarea" | "select"> | undefined
 }
 
+/** Takes any form with a field at `P`. For another form, the error names the field. */
+type With<E, P extends string> = P extends Path<E> ? unknown : { readonly "~NoSuchField": P }
+
 /**
  * The field at `path`.
  *
  * @category constructors
  */
-export const make: <T, E, Has extends string, const P extends { readonly [K in Path<E>]: K }[Path<E>]>(
-  form: View<T, E, Has>,
-  path: P
-) => Field<At<E, P>> = field
+export const make: {
+  <const P extends string>(path: P): <T, E, Has extends string>(form: View<T, E, Has> & With<E, P>) => Field<At<E, P>>
+  <T, E, Has extends string, const P extends { readonly [K in Path<E>]: K }[Path<E>]>(
+    form: View<T, E, Has>,
+    path: P
+  ): Field<At<E, P>>
+} = dual(2, field)
 
 /**
  * Draws a text field with its label, its description and its error.
