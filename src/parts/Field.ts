@@ -27,7 +27,8 @@ type TextPath<E> = { readonly [P in Path<E>]: [NonNullable<At<E, P>>] extends [s
 
 /** Takes any form that has `P` among its `Names`. For another form, the error says what it got and what to use. */
 type With<P extends string, Names extends string> = P extends Names ? unknown
-  : { readonly "~NoSuchField": { readonly got: P; readonly use: Names } }
+  // Looked up once more, so that the error shows the names and not the type they come from.
+  : { readonly "~NoSuchField": { readonly got: P; readonly use: { readonly [N in Names]: N }[Names] } }
 
 /**
  * The field at `path`.
@@ -42,7 +43,9 @@ type With<P extends string, Names extends string> = P extends Names ? unknown
  * @category constructors
  */
 export const make: {
-  <const P extends string>(path: P): <T, E, Has extends string>(form: View<T, E, Has> & With<P, Path<E>>) => Field<At<E, P>>
+  <const P extends string>(
+    path: P
+  ): <T, E, Has extends string>(form: View<T, E, Has> & With<P, Path<E>>) => Field<At<E, P>>
   <T, E, Has extends string, const P extends { readonly [K in Path<E>]: K }[Path<E>]>(
     form: View<T, E, Has>,
     path: P
