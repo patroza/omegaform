@@ -85,7 +85,7 @@ const pageOf = (form: typeof smallForm) => {
               submit(h.button).children("Send"),
               reset(h.button).children("Reset"),
               OrderForm.Status(h),
-              Writer(h)
+              Writer(h, {})
             )
         })
       )
