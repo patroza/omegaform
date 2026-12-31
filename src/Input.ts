@@ -239,7 +239,7 @@ const extended = (self: unknown, defaults: unknown) =>
   pipeable((...args: ReadonlyArray<unknown>) => {
     // The options come last: after a path, after a form, or after both.
     const at = Predicate.isString(args[1]) ? 2 : 1
-    // SAFETY: `withDefaults` takes only an input and its options, and the input's own types say what comes at each place.
+    // SAFETY: `withDefaults` takes only an input and its options, and the types of the input say what goes where.
     const options = over(defaults as Given, args[at] as Given | undefined)
     return (self as (...args: ReadonlyArray<unknown>) => unknown)(...args.slice(0, at), options)
   })
