@@ -11,7 +11,7 @@
  * const ContactForm = Posted.make<typeof Contact>("ContactForm")
  * ```
  */
-import { Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import type { View as UiView } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { set } from "../core/path.ts"
@@ -51,7 +51,8 @@ export const make = <S extends { readonly Type: unknown; readonly Encoded: unkno
   Html.component({ name, props: Props, model: Schema.Unknown, message: Message, restore: false }).make({
     init: ({ props }) => props.answer?.values ?? {},
     // What people typed stays when the page around the form draws it again.
-    update: ($, message) => message._tag === "ChangedField" ? set($.model, message.path, message.value) : $.model,
+    update: ($, message) =>
+      Predicate.isTagged(message, "ChangedField") ? set($.model, message.path, message.value) : $.model,
     parts: (p, values) => {
       const errors = p.props.answer?.errors ?? []
       const first = errors.find(({ path }) => path !== "")?.path ?? null

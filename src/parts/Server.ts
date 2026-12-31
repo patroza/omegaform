@@ -23,12 +23,6 @@ const fieldsIn = (ast: AST.AST, around = ""): ReadonlyArray<readonly [path: stri
     : [[around, end]]
 }
 
-/** Without what must not go back to the page. */
-const withoutSecrets = (ast: AST.AST, values: unknown): unknown => {
-  const path = secretIn([ast], values)
-  return path === undefined ? values : withoutSecrets(ast, remove(values, path))
-}
-
 export interface Read<T> {
   /** The value, or everything that is wrong with it. */
   readonly result: Result.Result<T, Answer>
@@ -54,7 +48,14 @@ export const read = <T, E>(
     // The browser sends the lines of a textarea with `\r\n`, and gives them to the page with `\n`.
     return Predicate.isString(text) ? writeIn(ast, draft, path, text.replaceAll("\r\n", "\n")) : draft
   }, fill(ast, {}))
-  const refuse = (errors: ReadonlyArray<Refused>): Answer => ({ values: withoutSecrets(ast, draft), errors })
+  const refuse = (errors: ReadonlyArray<Refused>): Answer => {
+    let values = draft
+    // A secret must not go back to the page.
+    for (let path = secretIn([ast], values); path !== undefined; path = secretIn([ast], values)) {
+      values = remove(values, path)
+    }
+    return { values, errors }
+  }
   return {
     refuse,
     result: Result.mapError(checkWith(schema)(draft), (issues) =>

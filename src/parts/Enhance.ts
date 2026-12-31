@@ -13,10 +13,13 @@
 import type { Refused } from "./internal/answer.ts"
 import { isBusy, mark, show } from "./internal/page.ts"
 
-const isRefusal = (answer: object): answer is { readonly errors: ReadonlyArray<Refused> } =>
-  "errors" in answer && Array.isArray(answer.errors)
+/** What the server says: where to go, or what is wrong. */
+interface Said {
+  readonly to?: string
+  readonly errors?: ReadonlyArray<Refused>
+}
 
-const send = async (form: HTMLFormElement, button: HTMLElement | null) => {
+const send = async (form: HTMLFormElement, button: HTMLElement | null): Promise<Said> => {
   const data = new FormData(form, button)
   const response = await fetch(form.getAttribute("action") ?? location.href, {
     method: "POST",
@@ -24,26 +27,23 @@ const send = async (form: HTMLFormElement, button: HTMLElement | null) => {
     body: form.enctype === "multipart/form-data"
       ? data
       // A form with a file says so in its `enctype`, so here is only text.
-      : new URLSearchParams([...data].flatMap(([name, value]) => typeof value === "string" ? [[name, value]] : [])),
+      : new URLSearchParams([...data].flatMap(([name, value]) => value instanceof File ? [] : [[name, value]])),
     signal: AbortSignal.timeout(30_000)
   })
-  if (response.redirected) return response.url
-  const answer: unknown = await response.json()
-  if (typeof answer === "object" && answer !== null) {
-    if (isRefusal(answer)) return answer.errors
-    if ("to" in answer) return String(answer.to)
-  }
+  if (response.redirected) return { to: response.url }
+  const answer: Said = await response.json()
+  if (Array.isArray(answer.errors) || answer.to !== undefined) return answer
   throw new Error("OmegaForm: the server gave neither `errors` nor `to`")
 }
 
 const submit = async (form: HTMLFormElement, button: HTMLElement | null) => {
   mark(form, true)
   try {
-    const answer = await send(form, button)
+    const { errors = [], to } = await send(form, button)
     // The button stays busy until the next page is there.
-    if (typeof answer === "string") return location.assign(answer)
+    if (to !== undefined) return location.assign(to)
     mark(form, false)
-    show(form, answer)
+    show(form, errors)
   } catch {
     mark(form, false)
     const failed = form.dataset["failed"]
