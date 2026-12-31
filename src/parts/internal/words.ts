@@ -15,12 +15,15 @@ const ownWords = (issue: SchemaIssue.Issue): string | undefined => {
     : "annotations" in issue ? issue.annotations : "ast" in issue ? issue.ast.annotations : undefined
   const found = annotations?.[Predicate.isTagged(issue, "MissingKey") ? "messageMissingKey" : "message"]
   if (Predicate.isString(found)) return found
+  // What is wrong inside a transformed value, such as a secret, comes in a list.
+  if (Predicate.isTagged(issue, "Composite")) return ownWords(issue.issues[0])
   return "issue" in issue ? ownWords(issue.issue) : undefined
 }
 
 /** What an issue says, as a key and its values: a translation starts here. */
 export const keyOf = (issue: SchemaIssue.Issue): Said => {
   if (Predicate.isTagged(issue, "Encoding")) return keyOf(issue.issue)
+  if (Predicate.isTagged(issue, "Composite")) return keyOf(issue.issues[0])
   const isEmpty = Predicate.isTagged(issue, "MissingKey")
     || (Predicate.isTagged(issue, "InvalidType") && Predicate.isTagged(issue.ast, "String"))
   if (isEmpty) return ["validation.empty", {}]

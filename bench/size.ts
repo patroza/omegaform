@@ -22,6 +22,9 @@ const features = {
   text: "parts/internal/frame.ts",
   rows: "parts/internal/rows.ts",
   errors: "parts/internal/list.ts",
+  check: "core/plain.ts",
+  posted: "parts/Posted.ts",
+  script: "parts/Enhance.ts",
   full: "ui/form.ts"
 }
 
@@ -45,32 +48,50 @@ export const run = page((h) => Example(h, { view: (form) => Form.root(form)(h.fo
 const field = `Field.make(form, "name").control(h.input)`
 const texts = ["name", "email", "message"].map((name) => `Field.text(form, "${name}", { label: "${name}" })`).join()
 
+const none = `export const run = page((h) => h.form.attr("method", "post").children(h.input))`
+const script = `
+import * as Enhance from "#src/parts/Enhance.ts"
+Enhance.start()
+`
+
 const full = (fields: string) => `
 import { OmegaForm } from "#src/index.ts"
 const Example = OmegaForm.make("Example", schema, { save: () => null })
 export const run = page((h) => Example.Form(h, { view: ({ root, submit }) => root(h.form).children(${fields}, submit(h.button)) }))`
 
 export const entries = {
-  "one text field": { uses: [], limit: [3042, 13444], code: small("", field) },
+  "one text field": { uses: ["check"], limit: [3042, 13444], code: small("", field) },
   "+ save": {
-    uses: ["save"],
+    uses: ["check", "save"],
     limit: [3935, 14355],
     code: small(".pipe(Form.withSave(() => null))", `${field}, Form.submit(form)(h.button)`)
   },
-  "+ leave question": { uses: ["leaving"], limit: [3294, 13686], code: small(".pipe(Form.withLeaving)", field) },
+  "+ leave question": { uses: ["check", "leaving"], limit: [3294, 13686], code: small(".pipe(Form.withLeaving)", field) },
   "+ English": {
-    uses: ["english"],
+    uses: ["check", "english"],
     limit: [3490, 13873],
     code: small(".pipe(Form.withMessages(Messages.english))", `${field}, Field.make(form, "name").issues.map(form.messages)`)
   },
-  "+ lists": { uses: ["rows"], limit: [3646, 14037], code: small("", `${field}, Rows.make(form, "people").add(h.button)`) },
+  "+ lists": { uses: ["check", "rows"], limit: [3646, 14037], code: small("", `${field}, Rows.make(form, "people").add(h.button)`) },
   "contact form": {
-    uses: ["english", "text", "save"],
+    uses: ["check", "english", "text", "save"],
     limit: [4636, 15059],
     code: small(
       ".pipe(Form.withMessages(Messages.english), Form.withSave(() => null))",
       `${texts}, Form.submit(form)(h.button)`
     )
+  },
+  // Both checked by the server.
+  "script of a form": { uses: ["script"], limit: [1029, 1039], code: script + none },
+  "posted form": {
+    uses: ["posted", "script", "text", "save"],
+    limit: [2312, 3737],
+    code: `${script}
+import * as Field from "#src/parts/Field.ts"
+import * as Form from "#src/parts/Form.ts"
+import * as Posted from "#src/parts/Posted.ts"
+const Example = Posted.make("Example")
+export const run = page((h) => Example(h, { view: (form) => Form.root(form)(h.form).children(${texts}, Form.submit(form)(h.button)) }))`
   },
   "the full form": { uses: ["full"], limit: [39010, 49874], code: full(`Example.Input(h, "name")`) }
 } satisfies Readonly<Record<string, Entry>>
@@ -89,7 +110,6 @@ const page = (view) => {
     .make({ init: () => null, update: ($) => $.model, view })
   return (element) => BrowserHost.mountEffect(Page, {}, element)
 }`
-const none = `export const run = page((h) => h.form.attr("method", "post").children(h.input))`
 
 // What an app's page has without a form: components that share and emit, commands, decoding, and focus on an error.
 const app = `
