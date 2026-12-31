@@ -1,0 +1,130 @@
+{
+  "name": "@omega-effect/form",
+  "version": "0.6.1",
+  "description": "Accessible forms from an Effect Schema, built on Effect UI",
+  "keywords": [
+    "accessibility",
+    "effect",
+    "effect-schema",
+    "effect-ui",
+    "form"
+  ],
+  "homepage": "https://makhbeth.github.io/omegaform/",
+  "bugs": {
+    "url": "https://github.com/MakhBeth/omegaform/issues"
+  },
+  "license": "MIT",
+  "author": "Davide Di Pumpo",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MakhBeth/omegaform.git"
+  },
+  "files": [
+    "dist/package",
+    "oxlint.json",
+    "skills"
+  ],
+  "type": "module",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/package/index.d.ts",
+      "default": "./dist/package/index.js"
+    },
+    "./AutoGen": {
+      "types": "./dist/package/AutoGen.d.ts",
+      "default": "./dist/package/AutoGen.js"
+    },
+    "./Draft": {
+      "types": "./dist/package/Draft.d.ts",
+      "default": "./dist/package/Draft.js"
+    },
+    "./Feedback": {
+      "types": "./dist/package/Feedback.d.ts",
+      "default": "./dist/package/Feedback.js"
+    },
+    "./Field": {
+      "types": "./dist/package/Field.d.ts",
+      "default": "./dist/package/Field.js"
+    },
+    "./Form": {
+      "types": "./dist/package/Form.d.ts",
+      "default": "./dist/package/Form.js"
+    },
+    "./Input": {
+      "types": "./dist/package/Input.d.ts",
+      "default": "./dist/package/Input.js"
+    },
+    "./Leaving": {
+      "types": "./dist/package/Leaving.d.ts",
+      "default": "./dist/package/Leaving.js"
+    },
+    "./Messages": {
+      "types": "./dist/package/Messages.d.ts",
+      "default": "./dist/package/Messages.js"
+    },
+    "./Posted": {
+      "types": "./dist/package/Posted.d.ts",
+      "default": "./dist/package/Posted.js"
+    },
+    "./Rows": {
+      "types": "./dist/package/Rows.d.ts",
+      "default": "./dist/package/Rows.js"
+    },
+    "./oxlint": {
+      "types": "./dist/package/oxlint/index.d.ts",
+      "default": "./dist/package/oxlint/index.js"
+    },
+    "./omega-form.css": "./dist/package/ui/omega-form.css"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "effect": "^4.2.1"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
+    "@effect-app/eslint-shared-config": "0.7.0",
+    "@effect/tsgo": "0.78.0",
+    "@effect/vitest": "4.2.1",
+    "@makhbeth/storybook-effect-ui": "^0.2.0",
+    "@oxlint/plugins": "1.97.0",
+    "@storybook/addon-docs": "11.0.7",
+    "@storybook/builder-vite": "11.0.7",
+    "@stylistic/eslint-plugin": "6.1.0",
+    "@types/node": "24.10.1",
+    "@vitest/browser-playwright": "5.1.2",
+    "effect": "4.2.1",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "playwright": "1.65.2",
+    "publint": "0.3.25",
+    "storybook": "11.0.7",
+    "typescript": "7.0.2",
+    "vite": "^8.4.4",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "lint": "effect-tsgo oxlint --type-aware --deny-warnings src test stories bench .storybook && pnpm lint:forms",
+    "lint:forms": "oxlint -c .oxlintrc.forms.json --deny-warnings stories",
+    "lint-fix": "effect-tsgo oxlint --type-aware --fix src test stories bench .storybook",
+    "lint:anti-slop": "oxlint -c .oxlintrc.anti-slop.json src test stories bench .storybook",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "bench": "node bench/run.ts",
+    "bench:size": "node bench/size.ts",
+    "bench:agent": "node bench/agent/eval.ts",
+    "verify": "pnpm check && pnpm lint && pnpm lint:anti-slop && pnpm test",
+    "build": "rm -rf dist/package && tsc -p tsconfig.build.json && node scripts/mark-pure.ts && cp src/ui/omega-form.css dist/package/ui/",
+    "verify:package": "bash scripts/verify-package.sh",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
+  }
+}

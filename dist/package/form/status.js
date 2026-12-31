@@ -1,0 +1,33 @@
+import { Schema } from "effect";
+import { Html } from "effect/ui/html";
+import { justRemoved } from "../core/form/rows.js";
+import { marked } from "./classes.js";
+import { perForm } from "./form.js";
+// Screen readers don't reliably announce that a button is loading.
+const statusOf = /* @__PURE__ */ /* @__PURE__ */ (() => perForm((key) => Html.component({
+    name: `${key.name}Status`,
+    props: Schema.Struct({}),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { form: key }
+}).make({
+    init: () => null,
+    update: ($) => $.model,
+    view: (h) => {
+        const { form, model } = h.reads.form;
+        const container = h.p.attrs({ ...marked(form.classes ?? {}, "status"), role: "status" });
+        if (model.busy === true)
+            return container.children(form.texts?.("form.saving") ?? "Saving…");
+        const removed = justRemoved(model);
+        if (removed === undefined)
+            return container;
+        const { count, left, row } = removed;
+        return container.children(
+        // The same words twice in a row are announced only in a new element.
+        h.span.key(`${count}`).children(form.texts?.("form.row_removed", { row, left }) ?? `Row ${row} removed, ${left} left`));
+    }
+})))();
+/** Tells screen readers that the form saves, or that a row is gone. Draw it always: they hear what changes in it. */
+export const status = (form) => 
+// SAFETY: the elements are the ones of any view, and it finds the form above it, which the types name.
+statusOf(form)(Html.tags, {});
