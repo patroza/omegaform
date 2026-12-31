@@ -11,18 +11,39 @@
  * ```
  */
 import type { Schema } from "effect"
-import { type Fields, formFor, nameIn } from "./ui/form.ts"
+import type { Component } from "effect/ui"
+import { type Fields, formFor, type FormParts, type FormProps, type Key, nameIn } from "./ui/form.ts"
 import { wrapperWith } from "./ui/wrapper.ts"
 
 export type { Fields } from "./ui/form.ts"
+
+/** What a form tells the page: the value people submitted. */
+export type Event<T> = { readonly _tag: "Submitted"; readonly value: T }
+
+/** What the view of a form gets: the form's elements, its state and its fields. */
+export interface View<Name extends string, T, E> extends FormParts<T, E>, Fields<Name, E> {}
+
+/** A form of a `T`, edited as an `E`: a component for your view, which also says what its fields are. */
+export interface Form<Name extends string, T, E> extends
+  Component.Headless<
+    FormProps<E>,
+    Event<T>,
+    View<Name, T, E>,
+    never,
+    Component.Shared.Receives<Key<Name>>,
+    Component.Shared<Name>,
+    Component.Shared.Value<Key<Name>>,
+    Component.Shared.Report<Key<Name>>
+  >,
+  Fields<Name, E>
+{}
 
 /**
  * Creates a form from a name and a Schema. Call it once, at the top of a module.
  *
  * @category constructors
  */
-export const make = <const Name extends string, T, E>(name: Name, schema: Schema.Codec<T, E>) => {
-  const { Form } = formFor(name, schema, {}, { wrapper: wrapperWith({}), classes: {} })
-  // SAFETY: the name is all a form says about its fields when the page runs. The rest is in the types.
-  return Object.assign(Form, nameIn(name)) as typeof Form & Fields<Name, E>
+export const make = <const Name extends string, T, E>(name: Name, schema: Schema.Codec<T, E>): Form<Name, T, E> => {
+  const { Form: component } = formFor(name, schema, {}, { wrapper: wrapperWith({}), classes: {} })
+  return Object.assign(component, nameIn<Name, E>(name))
 }

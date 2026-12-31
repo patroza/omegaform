@@ -39,6 +39,8 @@ import type {
   Usable
 } from "./ui/renderer.ts"
 
+export type { ControlAttributes, NumberOptions, TextareaAttributes } from "./ui/renderer.ts"
+
 /** What an input draws: it needs its form above it. */
 export type Drawn<Name extends string> = UiView.Content<never, Component.Shared<Name>>
 

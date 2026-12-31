@@ -325,7 +325,7 @@ const FormKey = Component.sharedKey({
   reports: Report
 })
 
-type Key<Name extends string> = Component.SharedKey<
+export type Key<Name extends string> = Component.SharedKey<
   Name,
   Shared,
   Component.Shared.Receives<typeof FormKey>,
