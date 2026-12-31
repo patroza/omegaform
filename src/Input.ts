@@ -68,25 +68,13 @@ export interface Bound<Name extends string, E, V, O> extends HasDefaults<Default
   <const P extends Path<E>>(path: P & Editable<E, P, V>, options?: O): Drawn<Name>
 }
 
-/**
- * An input that knows its field, for every form that has it.
- *
- * It isn't a plain function type: TypeScript passes over a call that may return a generic one while it infers, and
- * `withDefaults(text(form), …)` would then not see its input.
- */
-export interface Placed<P extends string, V, O = never> {
-  <Name extends string, E>(form: Fields<Name, E> & With<E, P, V, O>): Drawn<Name>
-  /** Only in the types. */
-  readonly "~Path"?: P
-}
-
 /** A control that edits a `V`, for any form. */
 export interface Input<V, O = Options> extends HasDefaults<Defaults<O>> {
   <Name extends string, E>(form: Fields<Name, E>, defaults?: Defaults<O>): Bound<Name, E, V, O>
   <const P extends string>(
     path: P,
     options?: O
-  ): Placed<P, V>
+  ): <Name extends string, E>(form: Fields<Name, E> & With<E, P, V>) => Drawn<Name>
   <Name extends string, E, const P extends Path<E>>(
     form: Fields<Name, E>,
     path: P & Editable<E, P, V>,
@@ -108,7 +96,7 @@ export interface ChoiceInput<O = Options> extends HasDefaults<Defaults<O>> {
   <const P extends string, const C extends AnyOptions = never>(
     path: P,
     options?: O & ChoiceOptions<C>
-  ): Placed<P, Choice, C[number]["value"]>
+  ): <Name extends string, E>(form: Fields<Name, E> & With<E, P, Choice, C[number]["value"]>) => Drawn<Name>
   <Name extends string, E, const P extends Path<E>, const C extends AnyOptions = never>(
     form: Fields<Name, E>,
     path: P & Editable<E, P, Choice, C[number]["value"]>,
@@ -213,7 +201,11 @@ export function make<V>(render: Renderer<V>["render"]): Input<V> {
 /** What can be given to at least one input. */
 type AnyDefaults = Defaults<Options<TextareaAttributes> & NumberOptions>
 
-type DefaultsOf<I> = I extends HasDefaults<infer D> ? D : never
+/**
+ * What `withDefaults` can give to `I`. In `withDefaults(text(form), { … })` TypeScript looks at the defaults once before
+ * it knows the input, as `unknown`, and then again with the input: only the second look can be strict.
+ */
+type DefaultsOf<I> = unknown extends I ? AnyDefaults : I extends HasDefaults<infer D> ? D : never
 
 /** Takes only an input with these options. */
 type Accepts<I, D> = [Exclude<keyof D, keyof DefaultsOf<I>>] extends [never]

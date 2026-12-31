@@ -109,6 +109,8 @@ export const defaults = () => {
   Input.withDefaults(Input.text(SupplierForm), { required: true })("name")
   // @ts-expect-error as strict when both are one expression
   Input.withDefaults(Input.text(SupplierForm), { required: true })("nope")
+  // @ts-expect-error and with its defaults
+  Input.withDefaults(Input.text(SupplierForm), { min: 1 })
   number.pipe(Input.withDefaults({ min: 1 }))("age")
   Input.withDefaults(score, { hint: "From 1 to 5" })("score")
   Input.withDefaults(select, { hint: "One of them" })("tier")
