@@ -47,6 +47,14 @@ it("never gives a secret back, whether the schema or the service refuses", () =>
   assert.strictEqual(Server.toJson(taken), `{"errors":[{"path":"email","message":"Taken"}]}`)
 })
 
+it("says about a secret what its schema says", () => {
+  const pin = Schema.RedactedFromValue(Schema.String.check(Schema.isMinLength(4, { message: "Four digits or more" })))
+  const { result } = Server.read(Schema.Struct({ pin }), new URLSearchParams("pin=12"), Messages.english)
+  assert.deepStrictEqual(Result.isFailure(result) && result.failure.errors, [
+    { path: "pin", message: "Four digits or more" }
+  ])
+})
+
 it("keeps the lines of a textarea as the page has them", () => {
   const { result } = Server.read(
     Schema.Struct({ note: Schema.String }),
