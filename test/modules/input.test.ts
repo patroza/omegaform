@@ -1,4 +1,4 @@
-import { assert, layer } from "@effect/vitest"
+import { assert, it, layer } from "@effect/vitest"
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html, HtmlServer } from "effect/ui/html"
@@ -95,20 +95,20 @@ layer(TestHost.layer(), { buildPerTest: true })("an input bound at the top of a 
     }))
 })
 
-layer(TestHost.layer(), { buildPerTest: true })("the three calls", (it) => {
-  it.effect("draw the same field", () =>
-    Effect.gen(function*() {
-      const options = { label: "E-mail" }
-      const calls = [
-        () => Input.email(SupplierForm, "email", options),
-        () => Input.email(SupplierForm)("email", options),
-        () => Input.email("email", options)(SupplierForm)
-      ]
-      const drawn = yield* Effect.forEach(calls, (draw) => HtmlServer.renderToHtml(pageOf(draw), {}))
-      assert.include(drawn[0]?.html, `type="email"`)
-      assert.strictEqual(new Set(drawn.map(({ html }) => html)).size, 1)
-    }))
+it.effect("the three calls draw the same field", () =>
+  Effect.gen(function*() {
+    const options = { label: "E-mail" }
+    const calls = [
+      () => Input.email(SupplierForm, "email", options),
+      () => Input.email(SupplierForm)("email", options),
+      () => Input.email("email", options)(SupplierForm)
+    ]
+    const drawn = yield* Effect.forEach(calls, (draw) => HtmlServer.renderToHtml(pageOf(draw), {}))
+    assert.include(drawn[0]?.html, `type="email"`)
+    assert.strictEqual(new Set(drawn.map(({ html }) => html)).size, 1)
+  }))
 
+layer(TestHost.layer(), { buildPerTest: true })("the three calls", (it) => {
   it.effect("take the form from the view as well", () =>
     Effect.gen(function*() {
       const Page = Html.component(page).make({
@@ -149,6 +149,7 @@ layer(TestHost.layer(), { buildPerTest: true })("defaults", (it) => {
       const play = yield* HtmlPlay.make(pageOf(() => text("name")), {})
       yield* play.expect(input).toHaveAttributes({ class: "wide", "data-from": "first" })
       yield* play.type(input, "x")
+      yield* play.focus(input)
       yield* play.blur(input)
       yield* play.expect(input).toHaveAttribute("aria-invalid", "true")
     }))
