@@ -45,5 +45,7 @@ export interface Form<Name extends string, T, E> extends
  */
 export const make = <const Name extends string, T, E>(name: Name, schema: Schema.Codec<T, E>): Form<Name, T, E> => {
   const { Form: component } = formFor(name, schema, {}, { wrapper: wrapperWith({}), classes: {} })
-  return Object.assign(component, nameIn<Name, E>(name))
+  // SAFETY: only what the view needs differs. The values of a form are data and need nothing, which TypeScript
+  // can't work out while `T` is open.
+  return Object.assign(component, nameIn<Name, E>(name)) as never
 }
