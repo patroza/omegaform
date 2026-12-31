@@ -137,6 +137,13 @@ The script is about 1 kB and doesn't need Effect, so it also works on a page tha
 - If no answer comes within 30 seconds, or the server answers with something else, the form shows the text in `data-failed`. Without that text, the browser posts the form itself. The first post may have arrived: if saving twice does harm, put a key that works once in a hidden field.
 - Without the script, people type a password again after an error.
 
+### What the page can set
+
+- `Posted.make(name, { idOf })` gives the ids of the controls, if links or styles of the page know them.
+- `data-error-class` on the form is the class of the errors that the script draws.
+- The first control with an error gets an `invalid` event before the focus. A form with steps listens to it and opens the step.
+- `Enhance.start()` returns a function that ends the script.
+
 ### When to use `Form.make` instead
 
 - Rows that people add. `Server.read` doesn't read lists.
