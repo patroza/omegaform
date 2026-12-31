@@ -223,9 +223,9 @@ type Accepts<I, D> = [Exclude<keyof D, keyof DefaultsOf<I>>] extends [never]
  */
 /* @__NO_SIDE_EFFECTS__ */
 export const withDefaults: {
-  <I extends HasDefaults<never>>(self: I, defaults: DefaultsOf<I>): I & Pipeable
-  <const D extends AnyDefaults>(defaults: D): <I extends HasDefaults<never>>(self: I & Accepts<I, D>) => I & Pipeable
-} = (...args: ReadonlyArray<never>): never => {
+  <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable
+  <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable
+} = (...args: ReadonlyArray<unknown>): never => {
   const [first, second] = args
   // SAFETY: the types say that the input comes first when there are two.
   return (args.length > 1 ? extended(first as never, second as never) : (self: never) => extended(self, first as never)) as never
