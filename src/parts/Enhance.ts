@@ -19,9 +19,14 @@ interface Said {
   readonly errors?: ReadonlyArray<Refused>
 }
 
+/** `send` looks for `to` and `errors` before it believes the server. */
+interface Answered extends Response {
+  readonly json: () => Promise<Said>
+}
+
 const send = async (form: HTMLFormElement, button: HTMLElement | null): Promise<Said> => {
   const data = new FormData(form, button)
-  const response = await fetch(form.getAttribute("action") ?? location.href, {
+  const response: Answered = await fetch(form.getAttribute("action") ?? location.href, {
     method: "POST",
     headers: { accept: "application/json" },
     body: form.enctype === "multipart/form-data"
@@ -31,7 +36,7 @@ const send = async (form: HTMLFormElement, button: HTMLElement | null): Promise<
     signal: AbortSignal.timeout(30_000)
   })
   if (response.redirected) return { to: response.url }
-  const answer: Said = await response.json()
+  const answer = await response.json()
   if (Array.isArray(answer.errors) || answer.to !== undefined) return answer
   throw new Error("OmegaForm: the server gave neither `errors` nor `to`")
 }
