@@ -22,6 +22,12 @@ const clear = (form: HTMLFormElement) => {
   for (const control of controlsOf(form)) if (control.hasAttribute("aria-invalid")) describe(control, false)
 }
 
+/** A part that has just been asked to open takes a few frames, and a control in a closed one can't have the focus. */
+const focus = (control: HTMLElement, frames: number) => {
+  control.focus()
+  if (document.activeElement !== control && frames > 0) requestAnimationFrame(() => focus(control, frames - 1))
+}
+
 /** Shows an error as the server's page does, so both look and read the same. */
 export const show = (form: HTMLFormElement, errors: ReadonlyArray<Refused>) => {
   clear(form)
@@ -54,8 +60,7 @@ export const show = (form: HTMLFormElement, errors: ReadonlyArray<Refused>) => {
   if (!(first instanceof HTMLElement)) return
   // As the browser says it for its own checks: the page may open the part the control is in.
   first.dispatchEvent(new Event("invalid"))
-  first.focus()
-  if (document.activeElement !== first) requestAnimationFrame(() => first.focus())
+  focus(first, 10)
 }
 
 export const isBusy = (form: HTMLFormElement) => form.getAttribute("aria-busy") === "true"

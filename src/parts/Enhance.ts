@@ -53,7 +53,8 @@ const submit = async (form: HTMLFormElement, button: HTMLElement | null) => {
 }
 
 /**
- * Sends every `Posted` form of the page without leaving it, also one that appears later. Call it once. What it returns ends it.
+ * Sends every `Posted` form of the page without leaving it, also one that appears later. Call it once. What it returns
+ * ends it.
  *
  * The first control with an error gets an `invalid` event before the focus, so a page can open the step that it is in.
  * `data-error-class` on the form is the class of its errors.
@@ -65,7 +66,7 @@ export const start = (): () => void => {
   const stop = new AbortController()
   addEventListener("submit", (event) => {
     const { submitter, target: form } = event
-    if (!(form instanceof HTMLFormElement) || !form.hasAttribute("data-omega-posted") || event.defaultPrevented) return
+    if (event.defaultPrevented || !(form instanceof HTMLFormElement) || !("omegaPosted" in form.dataset)) return
     event.preventDefault()
     if (!isBusy(form)) void submit(form, submitter)
   }, stop)

@@ -91,7 +91,10 @@ export const listen = async () => {
       if (Result.isFailure(result)) return refuse(result.failure)
       const { email, name, pin } = result.success
       if (email === "taken@example.com") {
-        return refuse(refuseWith([{ path: "email", message: "We know this address" }, { path: "", message: "Nothing was sent" }]))
+        return refuse(refuseWith([
+          { path: "email", message: "We know this address" },
+          { path: "", message: "Nothing was sent" }
+        ]))
       }
       saved.push(`${name} ${email} ${Redacted.value(pin).length}`)
       return isScript

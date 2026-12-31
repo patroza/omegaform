@@ -23,11 +23,11 @@ export type { Answer } from "./internal/answer.ts"
 
 /** A form that posts to the server. */
 export interface Posted<T, E> {
-  <M>(h: Html.H<M>, options: {
+  <M, R = never>(h: Html.H<M>, options: {
     readonly key?: string
     readonly props?: { readonly answer?: Answer | undefined }
-    readonly view: (form: View<T, E, "Form.withMessages" | "Form.withSave">) => UiView.Content<M>
-  }): UiView.Content<M>
+    readonly view: (form: View<T, E, "Form.withMessages" | "Form.withSave">) => UiView.Content<M, R>
+  }): UiView.Content<M, R>
 }
 
 const Refused = Schema.Struct({ path: Schema.String, message: Schema.String })
