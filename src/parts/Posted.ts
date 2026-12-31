@@ -61,10 +61,10 @@ export const make = <S extends { readonly Type: unknown; readonly Encoded: unkno
         tag === "form"
           ? root
           : p.part(tag, (b: never) => {
-            const control = wire(b)
-            // Without a script the browser itself moves the focus to the first error.
-            return control.elementAttrs["name"] === first ? control.attr("autofocus", "") : control
-          })
+              const control = wire(b)
+              // Without a script the browser itself moves the focus to the first error.
+              return control.elementAttrs["name"] === first ? control.attr("autofocus", "") : control
+            })
       return {
         state: {
           session: { shown: [], state: { draft: values, baseline: values, submitted: errors.length > 0, edited: [] } },
