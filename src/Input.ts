@@ -230,15 +230,16 @@ export const withDefaults: {
   <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable
   <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable
 } = (...args: ReadonlyArray<unknown>): never => {
+  const extendedInput = args.length > 1 ? extended(args[0], args[1]) : (self: unknown) => extended(self, args[0])
   // SAFETY: the types say that the input comes first when there are two.
-  const [first, second] = args as ReadonlyArray<never>
-  return (args.length > 1 ? extended(first, second) : (self: never) => extended(self, first)) as never
+  return extendedInput as never
 }
 
-const extended = (self: (...args: ReadonlyArray<unknown>) => unknown, defaults: Given) =>
+const extended = (self: unknown, defaults: unknown) =>
   pipeable((...args: ReadonlyArray<unknown>) => {
     // The options come last: after a path, after a form, or after both.
     const at = Predicate.isString(args[1]) ? 2 : 1
-    // SAFETY: the types of `self` say that its options are at this place.
-    return self(...args.slice(0, at), over(defaults, args[at] as Given | undefined))
+    // SAFETY: `withDefaults` takes only an input and its options, and the input's own types say what comes at each place.
+    const options = over(defaults as Given, args[at] as Given | undefined)
+    return (self as (...args: ReadonlyArray<unknown>) => unknown)(...args.slice(0, at), options)
   })
