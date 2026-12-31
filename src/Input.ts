@@ -18,7 +18,7 @@
  * ```
  */
 import { Predicate } from "effect"
-import { type Pipeable, pipeArguments } from "effect/Pipeable"
+import * as Pipeable from "effect/Pipeable"
 import type { Component, View as UiView } from "effect/ui"
 import { Html } from "effect/ui/html"
 import type { Choice } from "./core/options.ts"
@@ -64,7 +64,7 @@ interface HasDefaults<in D> {
 }
 
 /** An input that knows its form. */
-export interface Bound<Name extends string, E, V, O> extends HasDefaults<Defaults<O>>, Pipeable {
+export interface Bound<Name extends string, E, V, O> extends HasDefaults<Defaults<O>>, Pipeable.Pipeable {
   <const P extends Path<E>>(path: P & Editable<E, P, V>, options?: O): Drawn<Name>
 }
 
@@ -83,7 +83,7 @@ export interface Input<V, O = Options> extends HasDefaults<Defaults<O>> {
 }
 
 /** A `Bound` with options to choose from. */
-export interface BoundChoice<Name extends string, E, O> extends HasDefaults<Defaults<O>>, Pipeable {
+export interface BoundChoice<Name extends string, E, O> extends HasDefaults<Defaults<O>>, Pipeable.Pipeable {
   <const P extends Path<E>, const C extends AnyOptions = never>(
     path: P & Editable<E, P, Choice, C[number]["value"]>,
     options?: O & ChoiceOptions<C>
@@ -106,19 +106,18 @@ export interface ChoiceInput<O = Options> extends HasDefaults<Defaults<O>> {
 
 type Given = Options & NumberOptions
 
+/** Every input as it runs. The interfaces above say what comes at each place, and what comes back. */
+interface Runs {
+  (...args: ReadonlyArray<never>): Drawn<string> | Runs
+}
+
 const over = (defaults: Given | undefined, given: Given | undefined): Given => ({
   ...defaults,
   ...given,
   attrs: { ...defaults?.attrs, ...given?.attrs }
 })
 
-const pipeable = <F extends (...args: ReadonlyArray<never>) => unknown>(call: F): F & Pipeable =>
-  Object.assign(call, {
-    pipe() {
-      // eslint-disable-next-line prefer-rest-params
-      return pipeArguments(this, arguments)
-    }
-  }) as never
+const pipeable = (call: Runs) => Object.assign(call, Pipeable.Prototype)
 
 interface Kind {
   readonly kind: string
@@ -129,9 +128,10 @@ const kindOf = (kind: string, renderer: AnyRenderer): Kind => ({ kind, registry:
 
 /** Tells the three calls apart: only a path is a string. The types name the form, and the page finds it. */
 const call = ({ kind, registry }: Kind, args: ReadonlyArray<unknown>): never => {
-  const drawOne = drawFrom(registry)
+  const drawOne = drawFrom<string>(registry)
   // SAFETY: the elements are the ones of any view, and an input sends the page no message of its own.
-  const draw = (path: string, options?: Given) => drawOne(Html.tags as never, path, { ...options, kind })
+  const draw = (path: string, options?: Given): Drawn<string> =>
+    drawOne(Html.tags as never, path, { ...options, kind })
   // SAFETY: the overloads of `Input` say what comes at each place.
   const [first, second, third] = args as ReadonlyArray<never>
   const drawn = Predicate.isString(first)
@@ -139,6 +139,7 @@ const call = ({ kind, registry }: Kind, args: ReadonlyArray<unknown>): never => 
     : Predicate.isString(second)
       ? draw(second, third)
       : pipeable((path: string, options?: Given) => draw(path, over(second, options)))
+  // SAFETY: and they say what comes back.
   return drawn as never
 }
 
@@ -212,6 +213,11 @@ type Accepts<I, D> = [Exclude<keyof D, keyof DefaultsOf<I>>] extends [never]
   ? [D] extends [DefaultsOf<I>] ? unknown : { readonly "~WrongDefaults": D }
   : { readonly "~NoSuchOption": Exclude<keyof D, keyof DefaultsOf<I>> }
 
+interface WithDefaults {
+  <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable.Pipeable
+  <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable.Pipeable
+}
+
 /**
  * The same input with other defaults, for any form or for one. The given input stays as it is. What comes later wins:
  * the call, then the last defaults, then the ones before. `attrs` merge one by one.
@@ -226,20 +232,18 @@ type Accepts<I, D> = [Exclude<keyof D, keyof DefaultsOf<I>>] extends [never]
  * @category combinators
  */
 /* @__NO_SIDE_EFFECTS__ */
-export const withDefaults: {
-  <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable
-  <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable
-} = (...args: ReadonlyArray<unknown>): never => {
-  const extendedInput = args.length > 1 ? extended(args[0], args[1]) : (self: unknown) => extended(self, args[0])
+export const withDefaults: WithDefaults = (...args: ReadonlyArray<unknown>): never => {
   // SAFETY: the types say that the input comes first when there are two.
-  return extendedInput as never
+  const given = args as readonly [Runs, Given] | readonly [Given]
+  const input = given.length === 2 ? extended(given[0], given[1]) : (self: Runs) => extended(self, given[0])
+  // SAFETY: an extended input takes what the given one takes, and gives the same.
+  return input as never
 }
 
-const extended = (self: unknown, defaults: unknown) =>
-  pipeable((...args: ReadonlyArray<unknown>) => {
+const extended = (self: Runs, defaults: Given) =>
+  pipeable((...args) => {
     // The options come last: after a path, after a form, or after both.
     const at = Predicate.isString(args[1]) ? 2 : 1
-    // SAFETY: `withDefaults` takes only an input and its options, and the types of the input say what goes where.
-    const options = over(defaults as Given, args[at] as Given | undefined)
-    return (self as (...args: ReadonlyArray<unknown>) => unknown)(...args.slice(0, at), options)
+    // SAFETY: the types of the input say that its options are at this place.
+    return self(...args.slice(0, at), over(defaults, args[at]) as never)
   })
