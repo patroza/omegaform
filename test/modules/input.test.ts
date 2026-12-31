@@ -61,7 +61,7 @@ const Twice = Html.component(page).make({
     )
 })
 
-const pageOf = (draw: () => ReturnType<typeof text>) =>
+const pageOf = (draw: () => Input.Drawn<"SupplierForm">) =>
   Html.component(page).make({
     init: () => null,
     update: ($) => $.model,

@@ -202,8 +202,8 @@ export function make<V>(render: Renderer<V>["render"]): Input<V> {
 type AnyDefaults = Defaults<Options<TextareaAttributes> & NumberOptions>
 
 /**
- * What `withDefaults` can give to `I`. In `withDefaults(text(form), { … })` TypeScript looks at the defaults once before
- * it knows the input, as `unknown`, and then again with the input: only the second look can be strict.
+ * What `withDefaults` can give to `I`. In `withDefaults(text(form), { … })` TypeScript looks at the defaults once
+ * before it knows the input, as `unknown`, and then again with the input: only the second look can be strict.
  */
 type DefaultsOf<I> = unknown extends I ? AnyDefaults : I extends HasDefaults<infer D> ? D : never
 
@@ -230,9 +230,9 @@ export const withDefaults: {
   <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable
   <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable
 } = (...args: ReadonlyArray<unknown>): never => {
-  const [first, second] = args
   // SAFETY: the types say that the input comes first when there are two.
-  return (args.length > 1 ? extended(first as never, second as never) : (self: never) => extended(self, first as never)) as never
+  const [first, second] = args as ReadonlyArray<never>
+  return (args.length > 1 ? extended(first, second) : (self: never) => extended(self, first)) as never
 }
 
 const extended = (self: (...args: ReadonlyArray<unknown>) => unknown, defaults: Given) =>

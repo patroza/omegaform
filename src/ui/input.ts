@@ -274,10 +274,10 @@ const Input = Html.component({
 export const drawFrom = <Name extends string>(registry: Registry) =>
   <M>(h: Html.H<M>, path: string, { attrs, ...options }: DrawOptions = {}) =>
     // SAFETY: the types tell the forms apart by name, and all of them share themselves under one key.
-    Input(h, { key: path, props: { ...options, registry, path, attrs: attrs && { ...attrs } } }) as unknown as View.Node<
-      M,
-      Component.Shared<Name>
-    >
+    Input(h, {
+      key: path,
+      props: { ...options, registry, path, attrs: attrs && { ...attrs } }
+    }) as unknown as View.Node<M, Component.Shared<Name>>
 
 type Options = (Untyped | Typed<string>) & NumberOptions & { readonly options?: AnyOptions }
 
