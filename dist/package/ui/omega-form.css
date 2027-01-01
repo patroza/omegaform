@@ -1,0 +1,744 @@
+/* The optional look of OmegaForm: an app changes the tokens, and any rule of its own wins. */
+@layer omega-form {
+  /* Colours from Open Color 1.9.1 (MIT). A token never reads another one: it would be resolved here,
+     whatever a container says. */
+  :where(:root) {
+    --omega-font-size: max(16px, 1em);
+    --omega-font-size-small: 0.875em;
+    --omega-size-control: max(44px, 2.75rem);
+    --omega-width-field: 24rem;
+    --omega-width-number: 12rem;
+    --omega-width-color: 4rem;
+    --omega-space-1: 0.25rem;
+    --omega-space-2: 0.5rem;
+    --omega-space-3: 0.75rem;
+    --omega-space-4: 1rem;
+    --omega-padding-inline: 12px;
+    --omega-radius: 6px;
+    --omega-border-width: 1px;
+
+    --omega-text: light-dark(#212529, #f1f3f5);
+    --omega-text-muted: light-dark(#495057, #adb5bd);
+    --omega-surface: light-dark(#ffffff, #212529);
+    --omega-surface-hover: light-dark(#f8f9fa, #343a40);
+    --omega-border: light-dark(#868e96, #868e96);
+    --omega-border-hover: light-dark(#495057, #ced4da);
+    --omega-accent: light-dark(#000000, #ffffff);
+    --omega-on-accent: light-dark(#ffffff, #212529);
+    --omega-danger: light-dark(#c92a2a, #ff8787);
+    --omega-shadow-popup: 0 4px 16px rgb(0 0 0 / 0.16);
+
+    --omega-ease: cubic-bezier(0.3, 0.7, 0.4, 1);
+    --omega-ease-enter: cubic-bezier(0.2, 0.9, 0.3, 1);
+    --omega-time-fast: 125ms;
+    --omega-time-enter: 200ms;
+    --omega-time-slow: 300ms;
+    --omega-speed: 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(:root) {
+      --omega-speed: 0;
+    }
+  }
+
+  /* Base */
+
+  :where([data-omega-form="field"], [data-omega-form="label"], [data-omega-form="hint"], [data-omega-form="error"], [data-omega-form="tip"],
+    [data-omega-form="input"], [data-omega-form="number"], [data-omega-form="range"], [data-omega-form="checkbox"], [data-omega-form="choices"],
+    [data-omega-form="choices"] > label, [data-omega-form="date"], [data-omega-form="date"] > div, [data-omega-form="chips"],
+    [data-omega-form="chip"], [data-omega-form="popup"], [data-omega-form="submit"], [data-omega-form="summary"], [data-omega-form="errors"],
+    [data-omega-form="status"], [data-omega-form="row"], [data-omega-form="row-title"], [data-omega-form="row-add"],
+    [data-omega-form="row-remove"], [data-omega-form="section"], [data-omega-form="section-title"], [data-omega-form="section-add"],
+    [data-omega-form="section-remove"], [data-omega-form="list-title"]) {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  :where([data-omega-form="field"]) {
+    margin-block-end: var(--omega-space-4);
+  }
+
+  :where([data-omega-form="label"]) {
+    display: block;
+    margin-block-end: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="hint"], [data-omega-form="error"], [data-omega-form="tip"]) {
+    margin: 0;
+    font-size: var(--omega-font-size-small);
+  }
+
+  :where([data-omega-form="hint"]) {
+    margin-block-end: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="error"]:not(:empty), [data-omega-form="tip"]) {
+    margin-block-start: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="error"]) {
+    color: var(--omega-danger);
+  }
+
+  :where([data-omega-form="tip"]) {
+    color: var(--omega-text-muted);
+  }
+
+  :where([data-omega-form="input"], [data-omega-form="submit"], [data-omega-form="row-add"], [data-omega-form="row-remove"],
+    [data-omega-form="section-add"], [data-omega-form="section-remove"]) {
+    min-height: var(--omega-size-control);
+    margin: 0;
+    padding: var(--omega-space-2) var(--omega-padding-inline);
+    border: var(--omega-border-width) solid var(--omega-border);
+    border-radius: var(--omega-radius);
+    font: inherit;
+  }
+
+  :where([data-omega-form="input"]) {
+    width: var(--omega-width-field);
+    background-color: var(--omega-surface);
+    color: var(--omega-text);
+    /* iOS zooms the page when a smaller field takes the focus. */
+    font-size: var(--omega-font-size);
+    vertical-align: top;
+  }
+
+  :where(input[data-omega-form="input"][size]) {
+    width: auto;
+  }
+
+  :where(textarea[data-omega-form]) {
+    min-height: calc(2 * var(--omega-size-control));
+    field-sizing: content;
+  }
+
+  /* A number: one control, with its buttons inside. */
+
+  :where([data-omega-form="number"]) {
+    display: flex;
+    width: var(--omega-width-number);
+    overflow: clip;
+    border: var(--omega-border-width) solid var(--omega-border);
+    border-radius: var(--omega-radius);
+    background-color: var(--omega-surface);
+    color: var(--omega-text);
+  }
+
+  :where([data-omega-form="number"] > input) {
+    flex: 1;
+    order: -1;
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  :where([data-omega-form="step"]) {
+    min-width: var(--omega-size-control);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-inline-start: var(--omega-border-width) solid var(--omega-border);
+    border-radius: 0;
+    background-color: var(--omega-step-surface, transparent);
+    color: inherit;
+    font: inherit;
+  }
+
+  /* --omega-step, set on anything around the field: near (the default), split, stacked or none. */
+
+  @container style(--omega-step: split) {
+    :where([data-omega-form="number"] > input) {
+      order: 0;
+    }
+
+    :where([data-omega-form="step"]:first-of-type) {
+      border-inline-start: 0;
+      border-inline-end: var(--omega-border-width) solid var(--omega-border);
+    }
+  }
+
+  @container style(--omega-step: stacked) {
+    :where([data-omega-form="number"]) {
+      display: grid;
+      grid-template: max(24px, 1.5rem) max(24px, 1.5rem) / 1fr var(--omega-size-control);
+    }
+
+    :where([data-omega-form="number"] > input) {
+      grid-area: 1 / 1 / 3 / 2;
+    }
+
+    :where([data-omega-form="step"]) {
+      grid-area: 2 / 2;
+      line-height: 1;
+    }
+
+    :where([data-omega-form="step"]:last-of-type) {
+      grid-area: 1 / 2;
+      box-shadow: 0 var(--omega-border-width) var(--omega-border);
+    }
+  }
+
+  @container style(--omega-step: none) {
+    :where([data-omega-form="step"]) {
+      display: none;
+    }
+  }
+
+  /* Choices stay native. The free room at their sides holds the line of an error. */
+
+  :where([data-omega-form="range"], [data-omega-form="checkbox"], [data-omega-form="choices"]) {
+    position: relative;
+    width: var(--omega-width-field);
+  }
+
+  :where([data-omega-form="range"], [data-omega-form="checkbox"], [data-omega-form="choices"] > label) {
+    display: flex;
+    align-items: center;
+    gap: var(--omega-space-2);
+    min-height: var(--omega-size-control);
+    padding-inline: var(--omega-space-2);
+    border-radius: var(--omega-radius);
+  }
+
+  :where([data-omega-form="range"] > input, [data-omega-form="checkbox"] > input, [data-omega-form="choices"] > label > input) {
+    flex: none;
+    margin: 0;
+    accent-color: var(--omega-accent);
+  }
+
+  :where([data-omega-form="range"]) {
+    flex-wrap: wrap;
+  }
+
+  :where([data-omega-form="range"] > input) {
+    flex: 1;
+    min-width: 6rem;
+    min-height: var(--omega-size-control);
+  }
+
+  :where([data-omega-form="range"] > span) {
+    min-width: 3ch;
+    margin-inline-start: auto;
+    overflow-wrap: anywhere;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where([data-omega-form="checkbox"]) {
+    gap: 0;
+  }
+
+  :where([data-omega-form="checkbox"] > label) {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    min-height: var(--omega-size-control);
+    margin: 0;
+    padding-inline-start: var(--omega-space-2);
+  }
+
+  /* The label takes the clicks of the whole row. */
+  :where([data-omega-form="checkbox"] > label)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  :where([data-omega-form="choices"], [data-omega-form="date"]) {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* Dates, times and colours */
+
+  :where([data-omega-form="date"]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--omega-space-2);
+  }
+
+  :where([data-omega-form="date"] > div) {
+    width: 4rem;
+  }
+
+  :where([data-omega-form="date"] > div:last-child) {
+    width: 6rem;
+  }
+
+  :where([data-omega-form="date"] > div > label) {
+    display: block;
+    margin-block-end: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="date"] > div > input) {
+    width: 100%;
+  }
+
+  :where(div:has(> [data-omega-form="time"])) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--omega-space-1) var(--omega-space-3);
+  }
+
+  :where(div:has(> [data-omega-form="time"]) > input) {
+    width: 8rem;
+  }
+
+  :where(input[type="color"][data-omega-form="input"]) {
+    width: var(--omega-width-color);
+    padding: var(--omega-space-1);
+  }
+
+  /* × over the end of the control it empties: the negative margin leaves the control its whole width. */
+
+  :where(div:has(> [data-omega-form="clear"])) {
+    display: flex;
+  }
+
+  :where([data-omega-form="clear"], [data-omega-form="chip"] > button) {
+    min-width: var(--omega-size-control);
+    min-height: var(--omega-size-control);
+    margin: 0;
+    padding: 0;
+    border: var(--omega-border-width) solid transparent;
+    border-radius: var(--omega-radius);
+    background: none padding-box;
+    color: var(--omega-text);
+    font: inherit;
+  }
+
+  :where([data-omega-form="clear"]) {
+    position: relative;
+    flex: none;
+    width: var(--omega-size-control);
+    margin-inline-start: calc(-1 * var(--omega-size-control));
+  }
+
+  :where(:has(+ [data-omega-form="clear"])) {
+    min-width: 0;
+    padding-inline-end: var(--omega-size-control);
+  }
+
+  /* Beside the arrow of the browser. */
+  :where(select + [data-omega-form="clear"]) {
+    margin-inline: calc(-1 * var(--omega-size-control) - 24px) 24px;
+  }
+
+  :where(select:has(+ [data-omega-form="clear"])) {
+    padding-inline-end: calc(var(--omega-size-control) + 24px);
+  }
+
+  :where(fieldset + [data-omega-form="clear"]) {
+    align-self: start;
+    color: inherit;
+  }
+
+  /* Lists that open */
+
+  :where(button[data-omega-form="input"]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--omega-space-2);
+    text-align: start;
+  }
+
+  :where([data-omega-form="chips"]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--omega-space-1);
+    width: var(--omega-width-field);
+  }
+
+  :where([data-omega-form="chip"]) {
+    display: flex;
+    align-items: center;
+    padding-inline-start: var(--omega-space-2);
+    border: var(--omega-border-width) solid var(--omega-border);
+    border-radius: var(--omega-radius);
+    background-color: var(--omega-surface);
+    color: var(--omega-text);
+  }
+
+  /* The browser gives a popover its own box. */
+  :where([data-omega-form="positioner"]) {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  :where([data-omega-form="popup"]) {
+    min-width: min(var(--anchor-width), var(--available-width));
+    max-width: var(--available-width);
+    max-height: min(20rem, var(--available-height) - 2 * var(--omega-space-1));
+    margin-block: var(--omega-space-1);
+    padding: var(--omega-space-1);
+    overflow-y: auto;
+    border: var(--omega-border-width) solid var(--omega-border);
+    border-radius: var(--omega-radius);
+    background-color: var(--omega-surface);
+    color: var(--omega-text);
+    box-shadow: var(--omega-shadow-popup);
+  }
+
+  :where([data-omega-form="popup"] [role="option"]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--omega-space-2);
+    min-height: var(--omega-size-control);
+    padding-inline: var(--omega-space-2);
+    border-radius: var(--omega-radius);
+  }
+
+  /* The outline is for the high contrast of Windows, which drops the background. */
+  :where([data-omega-form="popup"] [role="option"][data-highlighted]) {
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    background-color: var(--omega-accent);
+    color: var(--omega-on-accent);
+  }
+
+  :where([data-omega-form="submit"]) {
+    border-color: var(--omega-accent);
+    background-color: var(--omega-accent);
+    color: var(--omega-on-accent);
+  }
+
+  /* Rows and sections */
+
+  :where([data-omega-form="row"], [data-omega-form="section"]) {
+    /* A fieldset is never narrower than what it holds. */
+    min-width: 0;
+    margin: 0;
+    margin-block-end: var(--omega-space-4);
+    padding: var(--omega-space-3);
+    border: var(--omega-border-width) solid var(--omega-border);
+    border-radius: var(--omega-radius);
+  }
+
+  :where([data-omega-form="row-title"], [data-omega-form="section-title"], [data-omega-form="list-title"]) {
+    margin: 0;
+    margin-block-end: var(--omega-space-1);
+    padding: 0;
+    font: inherit;
+    font-weight: 600;
+  }
+
+  /* On the border of its fieldset. */
+  :where(legend[data-omega-form="row-title"], legend[data-omega-form="section-title"]) {
+    padding-inline: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"],
+    [data-omega-form="section-remove"]) {
+    background-color: var(--omega-surface);
+    color: var(--omega-text);
+  }
+
+  :where([data-omega-form="row-add"], [data-omega-form="section-add"]) {
+    display: block;
+    margin-block-end: var(--omega-space-4);
+  }
+
+  :where([data-omega-form="error"]:not(:empty) + [data-omega-form="row-add"]) {
+    margin-block-start: var(--omega-space-2);
+  }
+
+  :where([data-omega-form="row"], [data-omega-form="section"]) > :where(:last-child) {
+    margin-block-end: 0;
+  }
+
+  :where([data-omega-form="status"]) {
+    margin: 0;
+  }
+
+  :where([data-omega-form="summary"], [data-omega-form="status"]):where(:not(:empty)) {
+    margin-block: var(--omega-space-4);
+  }
+
+  /* The summary. Its tokens have no value on :root: each falls back to a general one. */
+
+  :where([data-omega-form="summary"]) {
+    border-radius: var(--omega-errors-radius, var(--omega-radius));
+  }
+
+  :where([data-omega-form="errors"]) {
+    padding: var(--omega-errors-padding, var(--omega-space-3));
+    border-block-start: var(
+      --omega-errors-border-block-start,
+      var(--omega-errors-border, var(--omega-border-width) solid var(--omega-danger))
+    );
+    border-inline-end: var(
+      --omega-errors-border-inline-end,
+      var(--omega-errors-border, var(--omega-border-width) solid var(--omega-danger))
+    );
+    border-block-end: var(
+      --omega-errors-border-block-end,
+      var(--omega-errors-border, var(--omega-border-width) solid var(--omega-danger))
+    );
+    border-inline-start: var(
+      --omega-errors-border-inline-start,
+      var(--omega-errors-border, var(--omega-border-width) solid var(--omega-danger))
+    );
+    border-radius: var(--omega-errors-radius, var(--omega-radius));
+    background-color: var(--omega-errors-surface, color-mix(in oklab, var(--omega-danger) 8%, var(--omega-surface)));
+    color: var(--omega-errors-text, var(--omega-text));
+    box-shadow: var(--omega-errors-shadow, none);
+  }
+
+  :where([data-omega-form="errors-title"], [data-omega-form="errors-message"], [data-omega-form="errors-list"]) {
+    margin: 0;
+  }
+
+  :where([data-omega-form="errors-title"]) {
+    color: var(--omega-errors-title, var(--omega-danger));
+    font-weight: 600;
+  }
+
+  :where([data-omega-form="errors-message"], [data-omega-form="errors-list"]) {
+    margin-block-start: var(--omega-space-1);
+  }
+
+  :where([data-omega-form="errors-list"]) {
+    padding-inline-start: 20px;
+  }
+
+  :where([data-omega-form="errors-link"]) {
+    color: var(--omega-errors-link, var(--omega-errors-text, var(--omega-text)));
+    text-decoration: underline;
+  }
+
+  /* Motion at rest: what a hover changes goes away slowly. */
+
+  :where([data-omega-form="input"], [data-omega-form="number"], [data-omega-form="step"], [data-omega-form="clear"],
+    [data-omega-form="chip"] > button, [data-omega-form="checkbox"], [data-omega-form="choices"] > label, [data-omega-form="submit"],
+    [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"],
+    [data-omega-form="section-remove"]) {
+    transition-property: border-color, background-color;
+    transition-duration: calc(var(--omega-time-slow) * var(--omega-speed));
+    transition-timing-function: var(--omega-ease);
+  }
+
+  :where([data-omega-form="popup"]) {
+    transition-property: opacity, translate;
+    transition-duration: calc(var(--omega-time-enter) * var(--omega-speed));
+    transition-timing-function: var(--omega-ease-enter);
+  }
+
+  :where([data-omega-form="popup"][data-starting-style]) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+
+  :where([data-omega-form="popup"][data-ending-style]) {
+    opacity: 0;
+    transition-duration: calc(var(--omega-time-fast) * var(--omega-speed));
+    transition-timing-function: var(--omega-ease);
+  }
+
+  :where([data-omega-form="error"]:not(:empty), [data-omega-form="errors"]) {
+    animation: omega-form-appear calc(var(--omega-time-enter) * var(--omega-speed)) ease-out;
+  }
+
+  /* Elsewhere a height can't move to `auto`, and it only fades. */
+  @supports (interpolate-size: allow-keywords) {
+    :where([data-omega-form="error"]:not(:empty)) {
+      interpolate-size: allow-keywords;
+      animation-name: omega-form-appear, omega-form-open;
+    }
+
+    :where([data-omega-form="summary"]:not(:empty)) {
+      interpolate-size: allow-keywords;
+      animation: omega-form-open calc(var(--omega-time-enter) * var(--omega-speed)) ease-out;
+    }
+  }
+
+  @keyframes omega-form-open {
+    from {
+      height: 0;
+      margin-block: 0;
+    }
+
+    from,
+    to {
+      overflow: clip;
+    }
+  }
+
+  :where([data-omega-form="submit"][data-loading])::after {
+    content: "";
+    display: inline-block;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    margin-inline-start: 0.5em;
+    /* Centred on the capitals: on the baseline it would stick out above them. */
+    vertical-align: calc((1cap - 1em) / 2);
+    border: 2px solid currentcolor;
+    border-block-start-color: transparent;
+    border-radius: 50%;
+    animation: omega-form-spin calc(1s * var(--omega-speed)) linear infinite;
+  }
+
+  @keyframes omega-form-appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes omega-form-spin {
+    to {
+      rotate: 1turn;
+    }
+  }
+
+  /* Hover: not on a touch screen, where it would stick after a tap. */
+
+  @media (hover: hover) {
+    :where([data-omega-form="input"], [data-omega-form="number"], [data-omega-form="step"], [data-omega-form="clear"],
+      [data-omega-form="chip"] > button, [data-omega-form="checkbox"], [data-omega-form="choices"] > label,
+      [data-omega-form="submit"], [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"],
+      [data-omega-form="section-remove"]):where(:hover) {
+      transition-duration: calc(var(--omega-time-fast) * var(--omega-speed));
+    }
+
+    :where([data-omega-form="input"]:enabled:hover, [data-omega-form="number"]:has(> input:enabled):hover) {
+      border-color: var(--omega-border-hover);
+    }
+
+    :where([data-omega-form="step"], [data-omega-form="clear"], [data-omega-form="chip"] > button,
+      [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"],
+      [data-omega-form="section-remove"]):where(:enabled:hover),
+    :where([data-omega-form="choices"]:enabled > label:hover, [data-omega-form="checkbox"]:has(> input:enabled):hover) {
+      background-color: var(--omega-surface-hover);
+      color: var(--omega-text);
+    }
+
+    :where([data-omega-form="submit"]:enabled:not([aria-disabled="true"]):hover) {
+      border-color: color-mix(in srgb, var(--omega-accent), var(--omega-text-muted));
+      background-color: color-mix(in srgb, var(--omega-accent), var(--omega-text-muted));
+    }
+  }
+
+  /* Pressed */
+
+  :where([data-omega-form="step"], [data-omega-form="clear"], [data-omega-form="chip"] > button,
+    [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"], [data-omega-form="section-remove"],
+    [data-omega-form="submit"]:not([aria-disabled="true"])):where(:enabled:active) {
+    translate: 0 1px;
+    transition-duration: 0s;
+  }
+
+  /* Disabled */
+
+  :where([data-omega-form="input"]:disabled) {
+    background-color: var(--omega-surface-hover);
+    color: var(--omega-text-muted);
+    opacity: 1;
+  }
+
+  :where([data-omega-form="number"]:has(> input:disabled)) {
+    background-color: var(--omega-surface-hover);
+  }
+
+  :where([data-omega-form="number"]:has(> input:disabled) > [data-omega-form="step"]) {
+    background-color: transparent;
+  }
+
+  :where([data-omega-form="choices"]:disabled, [data-omega-form="checkbox"]:has(> input:disabled),
+    [data-omega-form="range"]:has(> input:disabled)),
+  :where([data-omega-form="step"], [data-omega-form="clear"], [data-omega-form="chip"] > button,
+    [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section-add"],
+    [data-omega-form="section-remove"]):where(:disabled) {
+    color: var(--omega-text-muted);
+  }
+
+  /* Error */
+
+  :where([data-omega-form="input"][aria-invalid="true"], [data-omega-form="number"]:has(> [aria-invalid="true"])) {
+    border-color: var(--omega-danger);
+  }
+
+  :where([data-omega-form="choices"][aria-invalid="true"],
+    [data-omega-form="checkbox"]:has(> [aria-invalid="true"]),
+    [data-omega-form="range"]:has(> [aria-invalid="true"]))::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 3px;
+    background-color: var(--omega-danger);
+  }
+
+  /* Focus */
+
+  :where([data-omega-form="input"], [data-omega-form="submit"], [data-omega-form="clear"], [data-omega-form="chip"],
+    [data-omega-form="chip"] > button, [data-omega-form="range"] > input, [data-omega-form="checkbox"] > input,
+    [data-omega-form="choices"], [data-omega-form="choices"] > label > input, [data-omega-form="errors-link"], [data-omega-form="row"],
+    [data-omega-form="row-add"], [data-omega-form="row-remove"], [data-omega-form="section"], [data-omega-form="section-add"],
+    [data-omega-form="section-remove"]):where(:focus-visible),
+  :where([data-omega-form="number"]:has(> input:focus-visible)),
+  :where([data-omega-form="summary"]:focus) {
+    outline: 2px solid var(--omega-focus, var(--omega-accent));
+    outline-offset: 2px;
+    animation: omega-form-ring calc(var(--omega-time-enter) * var(--omega-speed)) linear;
+  }
+
+  :where([data-omega-form="input"]:focus-visible, [data-omega-form="number"]:has(> input:focus-visible)) {
+    outline-offset: 0;
+    animation-name: omega-form-ring-field;
+  }
+
+  @supports (interpolate-size: allow-keywords) {
+    /* Keep `omega-form-open` in the list while focused so blurring doesn't play it again. */
+    :where([data-omega-form="summary"]:not(:empty):focus) {
+      animation:
+        omega-form-open calc(var(--omega-time-enter) * var(--omega-speed)) ease-out,
+        omega-form-ring calc(var(--omega-time-enter) * var(--omega-speed)) linear;
+    }
+  }
+
+  /* Drawn again by the server after a post: the browser scrolls to the summary at once, so everything is open already. */
+  :where(
+    [data-omega-form="summary"][autofocus],
+    form:has([data-omega-form="summary"][autofocus]) [data-omega-form="error"]
+  ) {
+    animation: none;
+  }
+
+  @keyframes omega-form-ring {
+    from {
+      outline-color: transparent;
+      outline-offset: 0;
+    }
+
+    /* Browsers round the offset to whole pixels: the last one would jump after the fade. */
+    50% {
+      outline-offset: 2px;
+    }
+  }
+
+  @keyframes omega-form-ring-field {
+    from {
+      outline-color: transparent;
+      outline-offset: -2px;
+    }
+
+    50% {
+      outline-offset: 0;
+    }
+  }
+
+  :where([data-omega-form="number"] > input:focus-visible) {
+    outline: none;
+  }
+}
