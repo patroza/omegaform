@@ -6,7 +6,7 @@ import type { Said } from "../core/form/words.ts"
 import type { Params } from "../core/trans.ts"
 import type { Found } from "../core/form/check.ts"
 import { ask, fromSpec, type Message, type Model, Root, type Spec, type Step, SubmitButton, toWrong } from "./form.ts"
-import { Unlock } from "./lock.ts"
+import { closing, Unlock } from "./lock.ts"
 import { leavingFirst } from "./press.ts"
 import type { Saved, SaveWith, ValueOf } from "./types.ts"
 
@@ -59,11 +59,7 @@ const moveFocus = (
 export const FocusSubmit = Command.make("OmegaForm.focusSubmit", {}, () =>
   moveFocus(
     (form, active) => active !== null && active.matches(":disabled") && Node.prototype.contains.call(form, active),
-    (button) =>
-      Effect.sync(() => {
-        button.focus()
-        return Component.noop
-      })
+    (button) => Effect.as(Effect.sync(() => button.focus()), Component.noop)
   ))
 
 const showing: Step<undefined, Renderer.Refs> = (model, _, form) => ({ model, run: toWrong(form) })
@@ -107,6 +103,7 @@ export const withSave: {
   // SAFETY: only what a submit does changes.
   return fromSpec(leavingFirst({
     ...form,
+    through: closing(form.through),
     submit: (model, _, spec) => {
       if (model.busy) return { model }
       const { submitted, ...rest } = form.submit(model, undefined, spec)

@@ -97,3 +97,44 @@ it("a lock leaves the focus on the button, and then people can go on", async () 
   await expect.element(save).not.toHaveAttribute("aria-disabled")
   await expect.element(title).toHaveValue("mine")
 })
+
+/** As a program does that fills a page. */
+const fill = (input: Element, value: string, event = "change") => {
+  // SAFETY: every textbox of this form is an input.
+  const control = input as HTMLInputElement
+  control.value = value
+  control.dispatchEvent(new Event(event, { bubbles: true }))
+}
+
+it("leaving the field after an answer that won keeps the answer", async () => {
+  await mount()
+  await title.fill("two")
+  await userEvent.keyboard("{Enter}")
+  await expect.element(title).toBeDisabled()
+  await text.fill("second")
+  Effect.runSync(Deferred.succeed(answer, { title: "ONE", text: "FIRST" }))
+  await expect.element(text).toHaveValue("FIRST")
+  text.element().dispatchEvent(new Event("change", { bubbles: true }))
+  await userEvent.tab()
+  fill(title.element(), "ONE")
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  await expect.element(title).toHaveValue("ONE")
+  await expect.element(text).toHaveValue("FIRST")
+})
+
+it("a locked form takes nothing that a program fills in", async () => {
+  await mount()
+  const gate = Deferred.makeUnsafe<void>()
+  await save.click()
+  const errors = [{ path: "", message: "Wait" }]
+  Effect.runSync(Deferred.fail(answer, new OmegaForm.Rejected({ errors, lockedUntil: Deferred.await(gate) })))
+  await expect.element(save).not.toHaveAttribute("data-loading")
+  await expect.element(title).toBeDisabled()
+  for (const event of ["input", "change"]) {
+    fill(title.element(), "two", event)
+    await expect.element(title).toHaveValue("one")
+  }
+  Effect.runSync(Deferred.succeed(gate, undefined))
+  await expect.element(title).toBeEnabled()
+  await expect.element(title).toHaveValue("one")
+})

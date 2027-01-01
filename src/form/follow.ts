@@ -4,6 +4,7 @@ import { Command, Component, Renderer } from "effect/ui"
 import type { Model } from "../core/form/model.ts"
 import { again, type Origin, startsIn } from "../core/form/starts.ts"
 import { ask, fromSpec, type Message, type Next, type Page, Root, type Spec, type Step } from "./form.ts"
+import { closing, isTyping } from "./lock.ts"
 import { toEmpty } from "./reset.ts"
 import type { AnswerOf, InitialOf, ValueOf } from "./types.ts"
 
@@ -118,9 +119,6 @@ const moving = <R>({ model, run = [], ...next }: Next<R>): Next<R> => ({
   )
 })
 
-/** What people do in a control names its field. The page can write there as well, and says so. */
-const isTyping = <V>(value: V) => Predicate.hasProperty(value, "path") && !Predicate.hasProperty(value, "byPage")
-
 const answerOf = <A, T>(follow: Follow, result: A, sent: T) =>
   // SAFETY: the types of `withFollowInitial` say what it takes: what the save answered, and what it got.
   follow(result as never, sent as never)
@@ -190,7 +188,7 @@ export const withFollowInitial: {
   ({ form }: { readonly form: Spec }, follow: true | Follow = true, options: Options = {}) =>
     fromSpec({
       ...form,
-      through: following(follow, options),
+      through: closing(following(follow, options)),
       onProps: ({ initial }, previous) =>
         Equal.equals(initial, previous.initial) ? undefined : ask(changedInitial, undefined),
       onLeave: ({ within }) => within ? ask(leftControl, { isGone: true }) : ask(lostFocus, undefined)

@@ -93,7 +93,7 @@ export const entries = {
   "one number input": { uses: ["number"], limit: [7860, 17620], code: modules(`Input.number(form, "age")`) },
   "three texts, saved": {
     uses: ["save"],
-    limit: [6720, 16491],
+    limit: [6774, 16548],
     code: modules(`${text}, Input.text(form, "email"), Input.text(form, "message"), form.submit(h.button)`, {
       form: `Form.withSave(${english}, () => null)`
     })
@@ -129,7 +129,7 @@ export const entries = {
   "a text and a summary": { uses: ["summary"], limit: [7470, 17900], code: modules(`${text}, Feedback.errors(form)`) },
   "a text and a status": { uses: ["status"], limit: [6240, 15970], code: modules(`${text}, Feedback.status(form)`) },
   "a text, drawn by a server": { uses: [], limit: [6324, 16050], code: changed("Form.withHydration") },
-  "a text that follows a changed initial": { uses: [], limit: [7480, 17240], code: changed("Form.withFollowInitial") },
+  "a text that follows a changed initial": { uses: [], limit: [7480, 17258], code: changed("Form.withFollowInitial") },
   "a text in a form that takes posts": { uses: ["posts"], limit: [10261, 20062], code: changed("Form.withPosts") },
   "a text, and a server that reads posts": {
     uses: ["posts"],
@@ -157,7 +157,7 @@ export const entries = {
   },
   "many inputs and rows, saved": {
     uses: ["number", "dates", "choices", "rows", "save"],
-    limit: [15690, 26180],
+    limit: [15735, 26237],
     code: modules(
       `${text}, Input.number(form, "age"), Input.date(form, "email"), Input.branch(form, "message"),
         Input.range(form, "age"), Input.textarea(form, "message"), Field.make(form, "name").input(h.input),
@@ -173,7 +173,7 @@ export const entries = {
   },
   "OmegaForm with one field": {
     uses: ["number", "dates", "select", "choices", "rows", "autogen", "summary", "status", "save", "posts", "shared"],
-    limit: [39989, 50670],
+    limit: [40022, 50695],
     code: full
   }
 } satisfies Readonly<Record<string, Entry>>
