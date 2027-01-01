@@ -89,6 +89,8 @@ it("a lock leaves the focus on the button, and then people can go on", async () 
   await expect.element(title).toBeDisabled()
   await expect.element(save).toHaveFocus()
   await expect.element(save).toHaveAttribute("aria-disabled", "true")
+  // A lock that ends at once is as good as none: the focus then goes to the field that was refused.
+  await new Promise((done) => setTimeout(done, 50))
   Effect.runSync(Deferred.succeed(gate, undefined))
   await expect.element(title).toBeEnabled()
   await expect.element(save).toHaveFocus()
