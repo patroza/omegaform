@@ -102,6 +102,7 @@ export type FieldPart = {
   /** The id to put on the error element: the input references it. */
   readonly errorId: string
   readonly input: View.Part<"input", []>
+  readonly textarea: View.Part<"textarea", []>
 }
 
 export const FieldsTypeId = "~OmegaForm/Fields" as const
