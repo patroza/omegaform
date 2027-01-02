@@ -72,6 +72,9 @@ it("lets the browser post a form that is right, once", async () => {
   await userEvent.fill(page.getByLabelText("Code"), "1234")
   await userEvent.click(send)
   await expect.poll(() => posts).toEqual([{ method: "post", token: "t1", email: "a@b.c", note: "Hallo", code: "1234" }])
-  await userEvent.click(send)
+  await userEvent.type(page.getByLabelText("Email"), "{Enter}")
   await expect.poll(() => posts.length).toBe(2)
+  // Time for a post too many.
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(posts.length).toBe(2)
 })
