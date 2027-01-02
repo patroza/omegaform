@@ -3,6 +3,7 @@ import type * as Pipeable from "effect/Pipeable"
 import type { Component, View as UiView } from "effect/ui"
 import type { Choice } from "../core/options.ts"
 import type { At, Path } from "../core/path.ts"
+import type { Tagged, TagOf } from "../core/shape.ts"
 import type {
   AnyOptions,
   Builtins,
@@ -153,6 +154,48 @@ type Accepts<I, D> = [Exclude<keyof D, keyof DefaultsOf<I>>] extends [never]
 export interface WithDefaults {
   <I>(self: I, defaults: DefaultsOf<I>): I & Pipeable.Pipeable
   <const D extends AnyDefaults>(defaults: D): <I>(self: I & Accepts<I, D>) => I & Pipeable.Pipeable
+}
+
+type BranchPath<E> = Path<E> | ([TagOf<NonNullable<E>>] extends [never] ? never : "")
+
+type BranchTarget<E, P extends string> = P extends ""
+  ? [TagOf<NonNullable<E>>] extends [never] ? never : ""
+  : P & Tagged<E, P>
+
+type TagChoice<E, P extends string> = (P extends "" ? TagOf<NonNullable<E>> : TagOf<NonNullable<At<E, P>>>) extends {
+  readonly _tag: infer Tag
+} ? Tag
+  : never
+
+type BranchOptions<E, P extends string, O> = [O] extends [never] ? unknown
+  : [O] extends [TagChoice<E, P>] ? unknown
+  : never
+
+type Branchable<E, P extends string, O = never> = P extends BranchPath<E>
+  ? [BranchTarget<E, P>] extends [never] ? { readonly "~NotAUnionAt": P }
+  : [BranchOptions<E, P, O>] extends [never] ? { readonly "~WrongOptionAt": P }
+  : unknown
+  : { readonly "~NoSuchField": P }
+
+export interface BoundBranch<Name extends string, E> extends HasDefaults<Defaults<Options>>, Pipeable.Pipeable {
+  <const P extends BranchPath<E>, const C extends AnyOptions = never>(
+    path: P & BranchTarget<E, P> & BranchOptions<E, P, C[number]["value"]>,
+    options?: Options & ChoiceOptions<C>
+  ): Drawn<Name>
+}
+
+/** The choice between the branches of a tagged union, as radio buttons. */
+export interface BranchInput extends HasDefaults<Defaults<Options>> {
+  <Name extends string, E>(form: Fields<Name, E>, defaults?: Defaults<Options>): BoundBranch<Name, E>
+  <const P extends string, const C extends AnyOptions = never>(
+    path: P,
+    options?: Options & ChoiceOptions<C>
+  ): <Name extends string, E>(form: Fields<Name, E> & Branchable<E, P, C[number]["value"]>) => Drawn<Name>
+  <Name extends string, E, const P extends BranchPath<E>, const C extends AnyOptions = never>(
+    form: Fields<Name, E>,
+    path: P & BranchTarget<E, P> & BranchOptions<E, P, C[number]["value"]>,
+    options?: Options & ChoiceOptions<C>
+  ): Drawn<Name>
 }
 
 /** A date has an input of its own. */

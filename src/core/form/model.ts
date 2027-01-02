@@ -27,14 +27,14 @@ export interface Rules {
 
 export type Reads = (draft: unknown) => unknown
 
-export const begin = (draft: unknown): Model => ({
+export const begin = (draft: unknown, initial?: unknown): Model => ({
   draft,
   baseline: draft,
   submitted: false,
   edited: [],
   shown: [],
   busy: false,
-  at: {}
+  at: initial === undefined ? {} : { from: { "": initial } }
 })
 
 export const pathsOf = (found: ReadonlyArray<Found>): ReadonlyArray<string> => [

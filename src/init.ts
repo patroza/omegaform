@@ -1,7 +1,10 @@
 /** `OmegaForm`: every module at once, for an app whose forms may use all of it. */
-import { Predicate, type Schema } from "effect"
+import { Predicate, Schema } from "effect"
 import type { Component, View } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import { checkFor } from "./core/form/check.ts"
+import { readPost } from "./core/form/posted.ts"
+import { hiding, opened, unwrapped } from "./core/form/secrets.ts"
 import type { At, Path } from "./core/path.ts"
 import type { Initial, RowsIn } from "./core/shape.ts"
 import { mergeTrans, resolveTrans, type TransInput } from "./core/trans.ts"
@@ -9,6 +12,7 @@ import { kitsFor } from "./form/any.ts"
 import { type AutoGenOptions, fieldsOf } from "./form/autogen.ts"
 import { withoutUnfilledRows } from "./form/blank.ts"
 import type { Classes } from "./form/classes.ts"
+import { days } from "./form/date.ts"
 import { everything } from "./form/english.ts"
 import { errors } from "./form/errors.ts"
 import * as Field from "./form/field.ts"
@@ -113,8 +117,8 @@ interface Setup {
 type InForm<Name extends string> = Component.Shared<Name>
 
 type FormOf<Name extends string, T, E, A, R> =
-  & Drawing<Name, FormProps<E>, A, FormParts<T, E> & Fields<Name, E>, R>
-  & Fields<Name, E>
+  & Drawing<Name, FormProps<E>, A, FormParts<T, E> & Fields<Name, E, T>, R>
+  & Fields<Name, E, T>
 
 interface Input<Name extends string, E, Reg> {
   <M, const P extends Path<E>, const T extends keyof Reg & string, const O extends AnyChoices = never>(
@@ -463,7 +467,7 @@ const makeWith = <Reg>({ classes, errors: view, provided, registry, trans, wrapp
       Form.make(name, schema),
       i18nNamespace === undefined ? messages : nested(messages, i18nNamespace)
     ) as never
-    form = withUnions(withQuestion(withSecrets(form)))
+    form = withUnions(withQuestion(Form.fromSpec(days(withSecrets(form).form))))
     if (omitUnfilledRows !== undefined) form = withoutUnfilledRows(form, omitUnfilledRows)
     // SAFETY: the types of `make` say that it takes what the schema makes.
     form = save === undefined ? Form.fromSpec(leavingFirst(form.form)) : withSave(form, save as never)
@@ -551,21 +555,35 @@ export const make: Make<Builtins> = /* @__PURE__ */ makeWith(defaults)
 
 export const init: Init = (options: AnyOptions = {}) => baseWith(over(defaults, options))
 
-interface Drawn<T, E> {
+interface Drawn<Name extends string, T, E> {
   readonly schema: Schema.Codec<T, E>
-  readonly Form: {}
+  readonly Form?: Fields<Name, E, T>
 }
 
 /**
  * What the browser posted, checked as `Posted.read` does. `state` draws the form again: pass it to `Form` as `from`.
  */
-export const read = <T, E>(
-  { Form }: Drawn<T, E>,
+export const read = <T, E, Name extends string = string>(
+  { Form: drawn, schema }: Drawn<Name, T, E>,
   data: PostedEntries,
   options?: {
     /** The `initial` the page was drawn with. A field the page doesn't draw keeps its value from here. */
     readonly initial?: Initial<E> | undefined
   }
-): Read<T> =>
-  // SAFETY: `Form` is the one `make` made of the schema.
-  readPosted(Form as never, data, options as never)
+): Read<T> => {
+  if (drawn !== undefined) {
+    // SAFETY: `Form` is the one `make` made of the schema.
+    return readPosted(drawn as never, data, options as never)
+  }
+  const ast = opened(schema.ast)
+  // SAFETY: the schema checks the values it decodes.
+  return readPost(
+    {
+      ast,
+      open: unwrapped as Form.Spec["open"] & {},
+      check: hiding(ast, checkFor(Schema.make<Schema.Codec<unknown>>(ast)))
+    },
+    data,
+    options?.initial
+  ) as Read<T>
+}

@@ -21,7 +21,8 @@ export const noMakeInView: Rule = {
       if (part?.name.startsWith("with") === true && !madeIn(call) && ancestors(call).some(isView)) {
         report({ node: call.callee, messageId: "changed", data: { name: sourceCode.getText(call.callee) } })
       }
-      if (calledName(call) !== "make" || name === undefined || !isText(name)) return
+      const isFormMake = part?.module === "Form" && part.name === "make"
+      if ((!isFormMake && calledName(call) !== "make") || name === undefined || !isText(name)) return
       if (schema === undefined || isText(schema) || !ancestors(call).some(isView)) return
       const start = chainStart(call)
       if (start.type === "Identifier" && effectImports(call).includes(start.name)) return

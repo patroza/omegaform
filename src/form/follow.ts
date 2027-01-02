@@ -1,4 +1,4 @@
-import { Effect, Equal, Option, Predicate, Result } from "effect"
+import { Effect, Equal, Option, Predicate } from "effect"
 import { dual } from "effect/Function"
 import { Command, Component, Renderer } from "effect/ui"
 import type { Model } from "../core/form/model.ts"
@@ -36,9 +36,9 @@ const isBaseline = (form: Spec, { baseline }: Model, { initial }: Props) =>
 
 /** Starts again. A list that stays the same keeps the keys of its rows, and so the focus in it. */
 const startFrom = (form: Spec, model: Model, { initial }: Props, origin: { readonly ""?: Origin } = {}): Model => {
-  const { draft } = form.begin({ initial }, form)
+  const started = form.begin({ initial }, form)
   const { refused = {} } = model.at
-  const next = again(model, draft, origin, { isSame: Equal.equals })
+  const next = again(model, started.draft, origin, { isSame: Equal.equals }, started.at["from"] ?? {})
   const { "": reason } = refused
   return {
     ...next,
@@ -134,15 +134,15 @@ const following = (follow: true | Follow): Spec["through"] & {} => (step) =>
       if (next.submitted === undefined) {
         // The error of a field is about the value people sent, so that value waits until they leave.
         const isField = Object.keys(next.model.at["refused"] ?? {}).some((path) => path !== "")
-        const now = waiting(next.model, { typing: before.typing === true || isField })
+        const newer = before.newer === "while saving" ? "before the save" : before.newer
+        const now = waiting(next.model, { newer, typing: before.typing === true || isField })
         return moving({ ...next, model: settled(form, now, props) })
       }
       // One from before the save lacks what people saved.
       const newer = before.newer === "while saving" ? before.newer : undefined
       const now = waiting(next.model, { newer, typing: false })
-      const sent = isSent && follow !== true ? form.check(model.at["saving"]?.["sent"]) : undefined
-      const answer = sent !== undefined && Result.isSuccess(sent) && follow !== true
-        ? answerOf(follow, next.submitted.value, sent.success)
+      const answer = isSent && follow !== true
+        ? answerOf(follow, next.submitted.value, model.at["saving"]?.["value"])
         : undefined
       // An `initial` that came meanwhile may be newer than the answer, and an edit made meanwhile stays.
       return {

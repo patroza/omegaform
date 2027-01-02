@@ -1,12 +1,12 @@
 import { memoize } from "effect/Function"
 import { choiceWords } from "../core/form/choice-words.ts"
-import { listedIn, onTheList } from "../core/form/choices.ts"
+import { listedIn, moveOnList, onTheList } from "../core/form/choices.ts"
 import { emptied } from "../core/form/draft.ts"
 import { kindOf, placesAt } from "../core/form/read.ts"
 import { type ChoiceOption, optionsFor, textsFor } from "../core/options.ts"
 import { segments } from "../core/path.ts"
 import type { AnyRenderer, Field as ForRenderer, Renderer } from "../ui/renderer.ts"
-import { type Brings, type Message, type Model, type Spec, stop } from "./form.ts"
+import { type Brings, type Message, type Model, pathIn, type Spec, stop } from "./form.ts"
 import { callWith, type Draw, type Field, type Kit, type Options } from "./input.ts"
 
 /** What only some renderers read. */
@@ -21,7 +21,7 @@ interface Given extends Options {
 export const drawnBy = ({ render }: AnyRenderer) => (h: Parameters<Draw>[0], field: Field & Partial<Extra>) => {
   const all = { labelId: `${field.id}-label`, clear: () => field.change(undefined), ...field }
   // SAFETY: a renderer hands the messages of its field back, and the form reads only those.
-  return render(h as never, all as never) as never
+  return render(h, all as never) as never
 }
 
 export const choicesOf = ({ given, label, more, text, value }: Field) => {
@@ -40,10 +40,15 @@ export const choosing = (renderer: AnyRenderer): Draw => {
   return (h, field) => draw(h, { ...field, ...choicesOf(field) })
 }
 
-export const items: Brings = (form, _, { parts }) => ({
-  ...form,
-  check: onTheList(form.ast, form.check, (list) => list !== "" && parts.some(({ path }) => path === list))
-})
+export const items: Brings = (form, _, { model, parts }) => {
+  const isOne = (current: Model | undefined) => (list: string) =>
+    list !== "" && parts.some(({ path }) => (current === undefined ? path : pathIn(current, path)) === list)
+  return {
+    ...form,
+    check: onTheList(form.ast, form.check, isOne(model)),
+    found: (current, spec) => form.found(current, spec).map(moveOnList(form.ast, current.draft, isOne(current)))
+  }
+}
 
 /** What an empty field would hold, and then what there is to choose from. */
 export type Offered = readonly [empty: unknown, ...values: ReadonlyArray<unknown>]

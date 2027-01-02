@@ -1,6 +1,6 @@
 import type { Attrs } from "../form/attrs.ts"
-import { type Redacted, Schema } from "effect"
-import { UiSchema, type View } from "effect/ui"
+import type { Redacted } from "effect"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { DateParts } from "../core/date.ts"
 import type { FieldMeta } from "../core/meta.ts"
@@ -9,13 +9,9 @@ import type { Choice, ChoiceOption, ChoiceTexts, ChoiceValue, FieldOption } from
 import type { At, Each, Path } from "../core/path.ts"
 import type { Same } from "../core/shape.ts"
 import type { Classes } from "../form/classes.ts"
+import type { Message } from "../form/form.ts"
 
-export const InputMessage = UiSchema.TaggedEnum({
-  Changed: { value: Schema.Unknown },
-  Cleared: {},
-  Left: {}
-})
-export type InputMessage = typeof InputMessage.Type
+export type InputMessage = Message
 export type Drawn = View.Content<InputMessage>
 
 type InputType =

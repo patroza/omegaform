@@ -9,7 +9,7 @@ import { type Kind, kindAt, noteOf } from "../core/form/read.ts"
 import type { Choice } from "../core/options.ts"
 import { contains, get, isRowKey, type NamedPath, nameOf, parentOf, type PathAt, segments } from "../core/path.ts"
 import type * as Public from "./types.ts"
-import { chosenAt, isDrawable, kitsFor } from "./any.ts"
+import { asBranch, chosenAt, isBranch, isDrawable, kitsFor } from "./any.ts"
 import { marked } from "./classes.ts"
 import {
   type Brings,
@@ -71,18 +71,17 @@ const LogMissing = Command.make(
 const none: ReadonlyArray<string> = []
 
 /** The fields that each of them leaves out, that nobody draws and nobody gave a value. */
-const missingWith = (parts: ReadonlyArray<Report>, props: { readonly initial?: unknown }) => {
+const missingWith = (parts: ReadonlyArray<Report>) => {
   const all = parts.flatMap(({ generated }) => generated ?? [])
   const outs = all.map(leavesOut)
   const isOut = (name: string, ast: AST.AST) => outs.every((leaves) => leaves(name, ast))
   // Otherwise every edit of a valid form would walk the whole draft for nothing.
   if (!all.every(({ omit = none, pick }) => pick !== undefined || omit.length > 0)) return () => none
-  return ({ ast, filled, open }: Spec, model: Model): ReadonlyArray<string> => {
+  return ({ ast, filled }: Spec, model: Model): ReadonlyArray<string> => {
     const kept = filled?.(model.draft).kept ?? new Map()
     const drawn = parts.flatMap(({ path }) => path === "" ? [] : pathIn(model, path) ?? [])
     return madeUpIn(ast, model.draft, isOut).filter((path) =>
-      !drawn.some((one) => contains(one, path)) && isKept(kept, path)
-      && !isGiven(model, open?.(props.initial) ?? props.initial, path)
+      !drawn.some((one) => contains(one, path)) && isKept(kept, path) && !isGiven(model, path)
     )
   }
 }
@@ -90,8 +89,8 @@ const missingWith = (parts: ReadonlyArray<Report>, props: { readonly initial?: u
 const marksOf = (paths: ReadonlyArray<string>) => Object.fromEntries(paths.map((path) => [path, true]))
 
 /** A submit stops at a field that people can't see and that has no value. */
-const brings: Brings = (form, _, { parts, props }) => {
-  const missingIn = missingWith(parts, props)
+const brings: Brings = (form, _, { parts }) => {
+  const missingIn = missingWith(parts)
   const reported = (model: Model) => {
     const known = model.at["missing"]
     return known === undefined ? none : missingIn(form, model).filter((path) => path in known)
@@ -101,11 +100,16 @@ const brings: Brings = (form, _, { parts, props }) => {
     const missing = missingIn(form, model)
     const { gone, missing: _, ...at } = model.at
     if (missing.length === 0) {
+      const next = form.submit({ ...model, at }, value, now, props)
+      if (next.submitted === undefined && !next.model.busy) return next
       // Whatever goes out now was given: it can come back from the server as it is.
       const given = Object.fromEntries(
-        madeUpIn(form.ast, model.draft, () => true).map((path) => [path, get(model.draft, path)])
+        madeUpIn(form.ast, next.model.draft, () => true).map((path) => [path, get(next.model.draft, path)])
       )
-      return form.submit({ ...model, at: { ...at, given } }, value, now, props)
+      return {
+        ...next,
+        model: { ...next.model, at: { ...next.model.at, given: { ...next.model.at["given"], ...given } } }
+      }
     }
     const shown = Result.match(form.check(model.draft), { onSuccess: () => none, onFailure: pathsOf })
     const next: Next = {
@@ -184,7 +188,7 @@ const generatorOf = /* @__PURE__ */ perForm((key) =>
     update: ($, message) => $.send(key, message as never),
     parts: (p) => {
       const { found, model, parts, ...shared } = p.reads.form
-      const form = using(shared.form, { parts, props: {} })
+      const form = using(shared.form, { parts, props: {}, model })
       // The summary links a list to the button that adds a row, and so does its title.
       const summary = form.summary ?? { id: p.id("rows"), focus: () => [] }
       const inside: Inside = { form: { ...form, summary }, found, model, page: p }
@@ -427,7 +431,7 @@ const pickedOf = /* @__PURE__ */ perForm((key) =>
       const name = names.get(chosenAt(form, model, at))
       // SAFETY: the types of `Inputs` say that it takes such a field.
       const own: Draws = ((name && inputs[name]) ?? input) as never
-      return own({ form }, path, options)
+      return own({ form }, path, isBranch(at) ? { ...options, adjust: asBranch } : options)
     }
   })
 )

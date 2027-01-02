@@ -20,7 +20,7 @@ export const withClasses: {
 const wrapWith = (wrapper: Wrapper): Wrap => (h, { form, id, label, required, says }, control, labelBeside) => {
   const drawn = wrapper(
     // SAFETY: a wrapper only puts the control somewhere, and sends nothing by itself.
-    h as never,
+    h,
     {
       id,
       labelId: `${id}-label`,

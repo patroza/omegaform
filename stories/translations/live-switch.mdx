@@ -30,7 +30,7 @@ To change a single form, pass `trans` in the props of its `Form`. Its messages r
 ## With the modules
 
 ```ts
-const messages = Messages.fromShared(Language, ({ code }) => code === "it" ? italian : undefined).pipe(
+const messages = Messages.fromShared(Language, (language) => language === "it" ? italian : undefined).pipe(
   Messages.orElse(Messages.english)
 )
 

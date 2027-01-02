@@ -1,6 +1,6 @@
 import { Predicate, type SchemaAST as AST } from "effect"
-import { child, get, has, isIndex, remove, segments, set } from "../path.ts"
-import { fresh, start, write } from "./draft.ts"
+import { child, get, has, isIndex, remove, segments } from "../path.ts"
+import { fresh, put, start, write } from "./draft.ts"
 import { changed, type Model, type Rules } from "./model.ts"
 import { kindAt, rowIn } from "./read.ts"
 import { keep, keysOf, without } from "./rows.ts"
@@ -24,7 +24,12 @@ export const addRow = (rules: Rules, model: Model, list: string, value?: unknown
   const type = kind?.list && rowIn(kind.list, keys.length)
   const made = type === undefined ? value : value === undefined ? fresh(type) : start(type, value)
   // A row without a value yet, such as a number, still has its place.
-  const draft = set(model.draft, child(list, String(keys.length)), Predicate.isSymbol(made) ? undefined : made)
+  const draft = put(
+    rules.ast,
+    model.draft,
+    child(list, String(keys.length)),
+    Predicate.isSymbol(made) ? undefined : made
+  )
   return keep(edited(rules, model, draft, list), list, { ...held, keys: [...keys, next], next: next + 1 })
 }
 

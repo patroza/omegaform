@@ -88,7 +88,7 @@ export const start = (ast: AST.AST, initial?: unknown): unknown => {
   return value === absent ? undefined : value
 }
 
-const put = (ast: AST.AST, draft: unknown, path: string, value: unknown): unknown => {
+export const put = (ast: AST.AST, draft: unknown, path: string, value: unknown): unknown => {
   if (has(draft, path) && Equal.equals(get(draft, path), value)) return draft
   const keys = segments(path)
   // A struct the write brought into being gets its other fields.

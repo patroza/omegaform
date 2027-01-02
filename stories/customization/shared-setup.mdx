@@ -95,7 +95,7 @@ export const makeAdmin = <const Name extends string, T, E>(name: Name, schema: S
   make(name, schema).pipe(Form.withClasses({ hint: "text-sm" }))
 ```
 
-- **Later wins:** classes merge key by key, and messages one by one. A wrapper replaces the one before.
+- **Later wins:** classes merge key by key. A second `Form.withMessages` or `Form.withWrapper` replaces the one before; combine message sets with `Messages.orElse`.
 - **Inputs** aren't part of a form, so they aren't part of this either. Put yours in a module, with their defaults, and import them.
 - `OmegaForm.init` is still there. Use it if you prefer `kind` and `SignupForm.Input(h, "name")`, and don't mind that a page loads every input.
 

@@ -35,6 +35,8 @@ export interface Posted {
   readonly rejected?: ReadonlyArray<ServerError> | undefined
   /** The rows in the value, by list, when some were left out: `rejected` counts only those. The page has them all. */
   readonly kept?: KeptRows | undefined
+  /** Where `initial` or the post holds `""`, `false` or `[]` on purpose. */
+  readonly blanks?: Readonly<Record<string, unknown>> | undefined
 }
 
 export type Read<T> =
@@ -432,7 +434,17 @@ export const readPost = (form: Asked, entries: PostedEntries, given: unknown): R
     const at = sentAt(issue.path)
     return at !== undefined && says(at, "secret") ? withoutText(issue) : issue
   })
-  const state: Posted = { draft: kept.value, baseline: sendable(root, first, "", sent).value, errors }
+  const blankPaths = madeUpIn(root.ast, kept.value, () => true)
+    .filter((path) => isDrawn(path) || (!isNew(path) && has(initial, path)))
+  const blanks = blankPaths.length === 0
+    ? undefined
+    : Object.fromEntries(blankPaths.map((path) => [path, get(kept.value, path)]))
+  const state: Posted = {
+    draft: kept.value,
+    baseline: sendable(root, first, "", sent).value,
+    errors,
+    ...(blanks !== undefined && { blanks })
+  }
   return Result.isSuccess(result) && unseen.length === 0
     ? { ok: true, value: result.success, state: rows.size === 0 ? state : { ...state, kept: rows } }
     : { ok: false, state }

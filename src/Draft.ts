@@ -74,15 +74,15 @@ const rulesOf = <T, E>({ ast }: Schema.Codec<T, E>): Rules => ({
 
 const startOf = <T, E>(schema: Schema.Codec<T, E>, initial?: Initial<E>): Model => {
   const ast = opened(schema.ast)
-  return begin(wholeDays(ast, Values.start(ast, unwrapped(initial))))
+  return begin(Values.start(ast, unwrapped(initial)))
 }
 
 const written = <V>(rules: Rules, model: Model, path: string, value: V): Model => {
   const { ast } = rules
   if (Rows.isNowhere(ast, model.draft, path)) return model
   const isTag = Path.segments(path).at(-1) === "_tag"
-  const draft = (isTag ? writeBranch : Values.write)(ast, model.draft, path, value, choose)
-  return changed(rules, model, wholeDays(ast, draft), path)
+  const draft = (isTag ? writeBranch : Values.write)(ast, model.draft, path, unwrapped(value), choose)
+  return changed(rules, model, draft, path)
 }
 
 /**
@@ -195,4 +195,4 @@ export const clear = <T, E>(self: Draft<T, E>): Draft<T, E> => make(self.schema)
  * @category decoding
  */
 export const check = <T, E>(self: Draft<T, E>): Result.Result<T, ReadonlyArray<Issue>> =>
-  issuesFor(self.schema)(self.state.draft)
+  issuesFor(self.schema)(wholeDays(opened(self.schema.ast), self.state.draft))

@@ -67,8 +67,15 @@ export interface Spec extends Rules {
   /** Whether `Posted.read` can read what the browser posts. */
   readonly takesPosts?: true
   readonly found: (model: Model, form: Spec) => ReadonlyArray<Found>
+  /** Writes the `_tag` of a tagged union, filling in the new branch. */
+  readonly branch?: Step<{ readonly path: string; readonly value: unknown }>
   /** The draft without the rows a submit leaves out. */
   readonly filled?: Fill
+  /** Re-applies check wrappers when `withSecrets` compiles a new decoder for the opened AST. */
+  readonly recheck?: (check: Rules["check"], ast: AST.AST) => {
+    readonly check: Rules["check"]
+    readonly filled?: Fill
+  }
   /** Whether a field that isn't on the page has no value. */
   readonly lacks?: (model: Model) => boolean
   readonly say?: (found: Found, model: Model, form: Spec, words?: Words) => string | undefined
@@ -81,6 +88,7 @@ export type Brings = (form: Spec, from: Report, page: Page) => Spec
 export interface Page {
   readonly parts: ReadonlyArray<Report>
   readonly props: { readonly initial?: unknown }
+  readonly model?: Model
 }
 
 export type IdOf = (name: string) => string
@@ -250,7 +258,7 @@ const component = (form: Spec) =>
       schema: Shares,
       value: ($): Shared => {
         const now = lively(form, $)
-        const used = using(now, { parts: $.collected, props: $.props })
+        const used = using(now, { parts: $.collected, props: $.props, model: $.model })
         return { parts: $.collected, model: $.model, form: now, found: used.found($.model, used) }
       },
       receives: ["Asked"],
@@ -275,13 +283,13 @@ const component = (form: Spec) =>
     update: ($, message) => {
       // SAFETY: a step comes with the value it takes.
       const value = message.value as never
-      const now = using(lively(form, $), { parts: $.collected, props: $.props })
+      const now = using(lively(form, $), { parts: $.collected, props: $.props, model: $.model })
       const { model, run = [], submitted } = (now.through?.(message.step) ?? message.step)($.model, value, now, $.props)
       const next = $.set(model).run(...run)
       return submitted === undefined ? next : next.emit(Submitted.make(submitted))
     },
     parts: (p, model) => {
-      const used = using(lively(form, p), { parts: p.collected, props: p.props })
+      const used = using(lively(form, p), { parts: p.collected, props: p.props, model })
       const submit = p.part("button", (b) =>
         b.ref(SubmitButton).attrs({
           "data-omega-form": "submit",
@@ -335,7 +343,10 @@ const madeOf = <T, E>(name: string, schema: Schema.Codec<T, E>): Form =>
     key: keyOf(name),
     ast: schema.ast,
     check: checkFor(schema),
-    begin: ({ initial }, { ast, open }) => begin(start(ast, open?.(initial) ?? initial)),
+    begin: ({ initial }, { ast, open }) => {
+      const given = open?.(initial) ?? initial
+      return begin(start(ast, given), given)
+    },
     submit: submitted,
     found: ({ draft, shown }, form) => wrongIn(form, draft, shown)
   })

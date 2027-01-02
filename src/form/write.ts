@@ -1,5 +1,5 @@
 import { isNowhere } from "../core/form/row-edits.ts"
-import type { At, Path } from "../core/path.ts"
+import { type At, type Path, segments } from "../core/path.ts"
 import type { Initial } from "../core/shape.ts"
 import { ask, change, type Message, type Step, within } from "./form.ts"
 import type { Fields } from "./types.ts"
@@ -7,9 +7,13 @@ import type { Fields } from "./types.ts"
 /** `byPage`, so that a form doesn't take it for somebody who is writing. */
 const byPage = true
 
-const put: Step<Parameters<typeof change>[1]> = /* @__PURE__ */ within((model, edit, form) =>
-  isNowhere(form.ast, model.draft, edit.path) ? { model } : change(model, edit, form)
-)
+const put: Step<Parameters<typeof change>[1]> = /* @__PURE__ */ within((model, edit, form) => {
+  if (isNowhere(form.ast, model.draft, edit.path)) return { model }
+  const opened = { ...edit, value: form.open?.(edit.value) ?? edit.value }
+  return form.branch !== undefined && segments(edit.path).at(-1) === "_tag"
+    ? form.branch(model, opened, form)
+    : change(model, opened, form)
+})
 
 export const writing = <V>(path: string, value: V): Message => ask(put, { path, value, byPage })
 

@@ -62,16 +62,23 @@ const showing: Step<undefined, Renderer.Refs> = (model, _, form) => ({ model, ru
 const FocusRefused = Command.make("OmegaForm.focusRefused", {}, () =>
   moveFocus((_, active, button) => active === button, () => Effect.succeed(ask(showing, undefined))))
 
-const saved = { origin: { "": "saved" } }
+export const answered: Step<unknown> = (model, result) => {
+  const sent = isSent(model) ? model.at["saving"]?.["sent"] : undefined
+  return {
+    model: {
+      ...keeping(model, false, isSent(model) ? { origin: { "": "saved" }, from: { "": sent } } : {}),
+      baseline: isSent(model) ? sent : model.baseline
+    },
+    submitted: { value: result }
+  }
+}
 
-export const answered: Step<unknown> = (model, result) => ({
-  model: { ...keeping(model, false, isSent(model) ? saved : {}), baseline: isSent(model) ? model.at["saving"]?.["sent"] : model.baseline },
-  submitted: { value: result }
-})
-
-const failed: Step<ReadonlyArray<Rejection>> = (model, errors) => {
+export const failed: Step<ReadonlyArray<Rejection>> = (model, errors) => {
   const refused = Object.fromEntries(Map.groupBy(errors, ({ path }) => path))
-  return { model: keeping(model, false, isSent(model) ? { refused } : {}), run: [FocusRefused.make()] }
+  return {
+    model: keeping(model, false, isSent(model) ? { refused } : {}),
+    run: errors.length === 0 ? [] : [FocusRefused.make()]
+  }
 }
 
 type Save = (value: never) => Command.Unmatched<unknown, { readonly errors: ReadonlyArray<Rejection> }, never, "Effect">
@@ -99,7 +106,7 @@ export const withSave: {
       const { submitted, ...rest } = form.submit(model, undefined, spec)
       if (submitted === undefined) return rest
       return {
-        model: keeping(rest.model, true, { saving: { sent: rest.model.draft } }),
+        model: keeping(rest.model, true, { saving: { sent: rest.model.draft, value: submitted.value } }),
         run: [FocusSubmit.make().pipe(Command.map((): Message => ask(send, submitted.value)))]
       }
     },

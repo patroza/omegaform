@@ -10,6 +10,7 @@ import type { Words } from "../core/form/words.ts"
 import type { Params } from "../core/trans.ts"
 import { type Attrs, typing } from "./attrs.ts"
 import { type Classes, marked } from "./classes.ts"
+import type { Found } from "../core/form/check.ts"
 
 export interface Options {
   readonly label?: string
@@ -18,6 +19,8 @@ export interface Options {
   readonly required?: boolean
   readonly validateOnBlur?: boolean
   readonly attrs?: Attrs
+  /** Internal: adjusts a kit when drawn through `AutoGen.withInputs` for a union branch. */
+  readonly adjust?: (kit: Kit) => Kit
 }
 
 /** What the form knows about a field. The field is drawn again only when some of it changes. */
@@ -77,7 +80,7 @@ export interface Kit {
   /** The names under which it keeps something about its field in the state of the form. */
   readonly keeps?: ReadonlyArray<string>
   /** What it needs from the rest of the form to draw. */
-  readonly more?: (form: Spec, model: Model, path: string) => ReadonlyArray<unknown>
+  readonly more?: (form: Spec, model: Model, path: string, found: ReadonlyArray<Found>) => ReadonlyArray<unknown>
   /** Where the value of the field at a path is, when it isn't all of it. */
   readonly at?: (path: string) => string
 }
@@ -180,7 +183,8 @@ const inputOf = /* @__PURE__ */ perForm((key) => {
     init: () => null,
     update: ($) => $.model,
     view: (h) => {
-      const { kit, options } = h.props
+      const { kit: givenKit, options } = h.props
+      const kit = options.adjust?.(givenKit) ?? givenKit
       const { form, found, model } = h.reads.form
       const path = pathIn(model, h.props.path)
       // Its row is gone, and so will the field be on the next draw.
@@ -202,7 +206,7 @@ const inputOf = /* @__PURE__ */ perForm((key) => {
             kind,
             value: get(model.draft, path),
             kept: kit.keeps?.map((name) => model.at[name]?.[path]),
-            more: kit.more?.(form, model, path),
+            more: kit.more?.(form, model, path, found),
             busy: model.busy,
             id: h.id("control"),
             label: options.label ?? labelOf(form, path, kind),

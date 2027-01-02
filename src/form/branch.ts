@@ -1,27 +1,13 @@
-import { writeBranch } from "../core/form/branch.ts"
 import { choiceWords } from "../core/form/choice-words.ts"
 import { emptied } from "../core/form/draft.ts"
 import { isRequired, kindAt, placesAt, tagsOf } from "../core/form/read.ts"
-import { rekeyed } from "../core/form/rows.ts"
-import { child, contains, get, parentOf, segments } from "../core/path.ts"
+import { child, parentOf, segments } from "../core/path.ts"
 import { radioInput } from "../ui/inputs/radio.ts"
+import type * as Public from "./input-types.ts"
 import { choosing, type Offered, offered } from "./choice.ts"
-import { ask, changed, leave, type Model, type Spec, within } from "./form.ts"
+import { ask, leave, type Model, type Spec, within } from "./form.ts"
 import { callWith, type Draw, type Field, type Kit } from "./input.ts"
-import { unions } from "./unions.ts"
-
-const toBranch = /* @__PURE__ */ within<{ readonly path: string; readonly value: unknown }>(
-  (model, { path, value }, form) => {
-    const union = parentOf(path)
-    const next = changed(form, model, writeBranch(form.ast, model.draft, path, value), union)
-    // A field that both branches have stays, and so does that somebody wrote in it.
-    const kept = model.edited.filter((one) =>
-      one !== union && contains(union, one) && get(next.draft, one) === get(model.draft, one)
-    )
-    if (next === model) return { model }
-    return { model: rekeyed(model, { ...next, edited: [...next.edited, ...kept] }, { around: union }) }
-  }
-)
+import { toBranch, unions } from "./unions.ts"
 
 /** An edit of the choice is one of the whole union. */
 const leaveBranch = /* @__PURE__ */ within<{ readonly path: string }>((model, { path }, form) => {
@@ -68,4 +54,4 @@ const branchKit: Kit = {
 
 /** The choice between the branches of a union, as radio buttons: `branch(form, "pet")`. */
 /* @__NO_SIDE_EFFECTS__ */
-export const branch = (...args: ReadonlyArray<unknown>) => callWith(branchKit, args)
+export const branch: Public.BranchInput = (...args: ReadonlyArray<unknown>) => callWith(branchKit, args)
