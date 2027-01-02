@@ -66,6 +66,7 @@ export type {
   AnyRenderer,
   Builtins,
   ControlAttributes,
+  Drawn,
   Field,
   InputMessage,
   Merge,

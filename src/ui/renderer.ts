@@ -9,9 +9,9 @@ import type { Choice, ChoiceOption, ChoiceTexts, ChoiceValue, FieldOption } from
 import type { At, Each, Path } from "../core/path.ts"
 import type { Same } from "../core/shape.ts"
 import type { Classes } from "../form/classes.ts"
-import type { Message } from "../form/form.ts"
+import type { Message as InputMessage } from "../form/form.ts"
 
-export type InputMessage = Message
+export type { InputMessage }
 export type Drawn = View.Content<InputMessage>
 
 type InputType =
