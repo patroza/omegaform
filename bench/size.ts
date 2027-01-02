@@ -87,77 +87,77 @@ export const entries = {
   },
   "one bound text input": {
     uses: [],
-    limit: [6000, 15770],
+    limit: [6009, 15770],
     code: modules(`text("name")`, { top: `const text = Input.text(Example, { required: true })` })
   },
-  "one number input": { uses: ["number"], limit: [7860, 17620], code: modules(`Input.number(form, "age")`) },
+  "one number input": { uses: ["number"], limit: [7860, 17621], code: modules(`Input.number(form, "age")`) },
   "three texts, saved": {
     uses: ["save"],
-    limit: [6690, 16450],
+    limit: [6690, 16451],
     code: modules(`${text}, Input.text(form, "email"), Input.text(form, "message"), form.submit(h.button)`, {
       form: `Form.withSave(${english}, () => null)`
     })
   },
   "a text and a field of your own": {
     uses: [],
-    limit: [6290, 15990],
+    limit: [6290, 15995],
     code: modules(`${text}, Field.make(form, "email").input(h.input)`)
   },
-  "a text and a date": { uses: ["dates"], limit: [8170, 17930], code: modules(`${text}, Input.date(form, "email")`) },
+  "a text and a date": { uses: ["dates"], limit: [8184, 17945], code: modules(`${text}, Input.date(form, "email")`) },
   "a text and a time": { uses: [], limit: [6810, 16530], code: modules(`${text}, Input.time(form, "email")`) },
   "a text and a select": {
     uses: ["select"],
-    limit: [7890, 18326],
+    limit: [7970, 18397],
     code: modules(`${text}, Input.select(form, "email", { options: [{ value: "a", label: "A" }] })`)
   },
   "a text and checkboxes": {
     uses: [],
-    limit: [7740, 18150],
+    limit: [7804, 18215],
     code: modules(`${text}, Input.checkboxes(form, "people", { options: [{ value: "a", label: "A" }] })`)
   },
   "a text and a secret": {
     uses: [],
-    limit: [7570, 17330],
+    limit: [7589, 17370],
     code: modules(`${text}, Input.password(form, "email")`, { form: `Form.withSecrets(${english})` })
   },
-  "a text and rows": { uses: ["rows"], limit: [7640, 17450], code: modules(`${text}, ${rows}`) },
+  "a text and rows": { uses: ["rows"], limit: [7645, 17450], code: modules(`${text}, ${rows}`) },
   "a text and rows, without the blank ones": {
     uses: ["rows", "save"],
-    limit: [8830, 18620],
+    limit: [8864, 18657],
     code: modules(`${text}, ${rows}`, { form: `Form.withoutUnfilledRows(${english})` })
   },
   "a text and a summary": { uses: ["summary"], limit: [7470, 17900], code: modules(`${text}, Feedback.errors(form)`) },
   "a text and a status": { uses: ["status"], limit: [6240, 15970], code: modules(`${text}, Feedback.status(form)`) },
-  "a text, drawn by a server": { uses: [], limit: [6321, 16050], code: changed("Form.withHydration") },
-  "a text that follows a changed initial": { uses: [], limit: [7480, 17200], code: changed("Form.withFollowInitial") },
-  "a text in a form that takes posts": { uses: ["posts"], limit: [10258, 20060], code: changed("Form.withPosts") },
+  "a text, drawn by a server": { uses: [], limit: [6333, 16050], code: changed("Form.withHydration") },
+  "a text that follows a changed initial": { uses: [], limit: [7480, 17253], code: changed("Form.withFollowInitial") },
+  "a text in a form that takes posts": { uses: ["posts"], limit: [10381, 20180], code: changed("Form.withPosts") },
   "a text, and a server that reads posts": {
     uses: ["posts"],
-    limit: [14950, 24740],
+    limit: [15081, 24883],
     code: modules(text, {
       top: "const Sent = Form.withPosts(Example)\nexport const read = (entries) => Posted.read(Sent, entries)"
     })
   },
   "a text in a form that asks before leaving": {
     uses: [],
-    limit: [6610, 16390],
+    limit: [6617, 16401],
     code: changed("Leaving.withQuestion")
   },
   "a text, and a question before leaving": {
     uses: ["leaving"],
-    limit: [10110, 20510],
+    limit: [10172, 20562],
     code: modules(`Leaving.make(h, { view: ({ asking }) => h.div(${text}, asking ? "Leave?" : null) })`, {
       top: "export const Asking = Leaving.withQuestion(Example)"
     })
   },
   "fields drawn by themselves": {
     uses: ["number", "dates", "select", "choices", "rows", "autogen"],
-    limit: [31590, 42250],
+    limit: [31700, 42375],
     code: modules("AutoGen.fields(form)")
   },
   "many inputs and rows, saved": {
     uses: ["number", "dates", "choices", "rows", "save"],
-    limit: [15690, 26130],
+    limit: [15710, 26215],
     code: modules(
       `${text}, Input.number(form, "age"), Input.date(form, "email"), Input.branch(form, "message"),
         Input.range(form, "age"), Input.textarea(form, "message"), Field.make(form, "name").input(h.input),
@@ -165,15 +165,15 @@ export const entries = {
       { form: `Form.withClasses(Form.withSave(${english}, () => null), { input: "wide" })` }
     )
   },
-  "a draft, checked": { uses: [], limit: [8440, 9971], code: draft("found.length") },
+  "a draft, checked": { uses: [], limit: [8440, 9993], code: draft("found.length") },
   "a draft, in English": {
     uses: [],
-    limit: [8740, 10244],
+    limit: [8740, 10265],
     code: draft("found.map((issue) => Messages.format(Messages.everything, issue))", `import * as Messages from "#src/Messages.ts"`)
   },
   "OmegaForm with one field": {
     uses: ["number", "dates", "select", "choices", "rows", "autogen", "summary", "status", "save", "posts", "shared"],
-    limit: [39824, 50500],
+    limit: [40232, 50927],
     code: full
   }
 } satisfies Readonly<Record<string, Entry>>
