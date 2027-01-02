@@ -52,14 +52,16 @@ export const remembering = (settle: Rules["settle"]): Rules["settle"] & {} => (a
   return isNothing(get(draft, path)) ? { draft, at: { ...at, gone: { ...at["gone"], [path]: true } } } : { at, draft }
 }
 
-export const isGiven = ({ at, baseline, draft, ...model }: Model, initial: unknown, path: string): boolean => {
+export const isGiven = ({ at, baseline, draft, ...model }: Model, path: string): boolean => {
   if (model.edited.includes(path)) return true
   if (model.edited.some((one) => contains(one, path) && one in (at["gone"] ?? {}))) return false
-  // Another branch may have the same field with the same value. One that started again has another.
-  const isSame = (values: unknown, then: string) =>
-    has(values, then) && Equal.equals(get(values, then), get(draft, path))
-  const { given = {}, origin } = at
+  const { blanks: held, from, given = {}, origin } = at
   if (path in given && Equal.equals(given[path], get(draft, path))) return true
-  const source = origin?.[""] === "saved" ? baseline : initial
-  return origin?.[""] !== "empty" && source !== undefined && isSame(source, atStart({ ...model, at, baseline, draft }, path))
+  if (origin?.[""] === "empty") return false
+  const then = atStart({ ...model, at, baseline, draft }, path)
+  // SAFETY: only `posted` writes here.
+  const blanks = held?.[""] as Readonly<Record<string, unknown>> | undefined
+  if (blanks !== undefined && then in blanks && Equal.equals(blanks[then], get(draft, path))) return true
+  const source = from?.[""]
+  return source !== undefined && has(source, then) && Equal.equals(get(source, then), get(draft, path))
 }

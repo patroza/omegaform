@@ -45,16 +45,19 @@ const partsOf = ({ form, found, model, page }: Inside, given: string, { validate
   }
 }
 
+export interface FieldAt<P extends string> {
+  <Name extends string, E, T>(
+    form: InView<Name, E, T> & (P extends Path<E>
+      ? [P & Holds<E, P, string>] extends [never] ? { readonly "~WrongValueAt": P } : unknown
+      : { readonly "~NoSuchField": P })
+  ): FieldPart
+}
+
 interface Make {
   <Name extends string, E, T>(
     form: InView<Name, E, T>
   ): <const P extends Path<E>>(path: P & Holds<E, P, string>, options?: Options) => FieldPart
-  <const P extends string>(
-    path: P,
-    options?: Options
-  ): <Name extends string, E, T>(
-    form: InView<Name, E, T> & (P extends Path<E> ? unknown : { readonly "~NoSuchField": P })
-  ) => FieldPart
+  <const P extends string>(path: P, options?: Options): FieldAt<P>
   <Name extends string, E, T, const P extends Path<E>>(
     form: InView<Name, E, T>,
     path: P & Holds<E, P, string>,

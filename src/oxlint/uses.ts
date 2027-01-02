@@ -11,6 +11,7 @@ import {
   reads,
   taken
 } from "./ast.ts"
+import { partAt } from "./modules.ts"
 
 /**
  * The names read from a parameter, `({ label }) => label` or `(f) => f.label`. `undefined` when it is given whole to
@@ -34,8 +35,9 @@ export const parameterReads = (fn: InlineFunction, index: number): ReadonlyArray
  * only a function with the three parameters of a wrapper counts.
  */
 export const wrapperIn = (call: ESTree.CallExpression): InlineFunction | undefined => {
+  const part = partAt(call.callee)
+  if (part?.module === "Form" && part.name === "withWrapper") return call.arguments.find(isFunction)
   const name = calledName(call)
-  if (name === "withWrapper") return call.arguments.find(isFunction)
   const isOurs = name === "init" || name === "extend"
   const wrapper = isOurs ? property(call.arguments[0], "wrapper") : undefined
   return isFunction(wrapper) && (name === "init" || wrapper.params.length === 3) ? wrapper : undefined

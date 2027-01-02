@@ -56,8 +56,13 @@ export const rekeyed = (
   before: Model,
   after: Model,
   { around = "", isSame = Object.is }: Changed = {}
-): Model =>
-  listsIn(get(after.draft, around), around).reduce((model, list) => {
+): Model => {
+  const lists = new Set([
+    ...listsIn(get(after.draft, around), around),
+    ...listsIn(get(before.draft, around), around),
+    ...Object.keys(before.at["rows"] ?? {}).filter((list) => around === "" || contains(around, list))
+  ])
+  return [...lists].reduce((model, list) => {
     const rows = get(after.draft, list)
     const held = keysOf(before, list)
     const count = Array.isArray(rows) ? rows.length : 0
@@ -65,6 +70,7 @@ export const rekeyed = (
     const keys = count === 0 ? [] : Arr.makeBy(count, (index) => held.next + index)
     return keep(model, list, { keys, next: held.next + count, from: keys })
   }, after)
+}
 
 /** What the modules keep by path, with each path moved, or left out. */
 export const moveKept = (at: Model["at"], moved: (path: string) => ReadonlyArray<string>): Model["at"] =>

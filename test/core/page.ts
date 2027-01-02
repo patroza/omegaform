@@ -126,9 +126,8 @@ export const saved = (state: State, sent: State): State => {
 
 /** The fields `isOut` picks that nobody can see and nobody gave a value. */
 export const unfilled = (schema: AnySchema, state: State, isOut: (name: string) => boolean): ReadonlyArray<string> => {
-  const { ast, open } = checking(schema)
-  const initial = open?.(state.initial) ?? state.initial
-  return madeUpIn(ast, state.draft, isOut).filter((path) => !isGiven(state, initial, path))
+  const { ast } = checking(schema)
+  return madeUpIn(ast, state.draft, isOut).filter((path) => !isGiven(state, path))
 }
 
 /** The form once the page gives it another `initial`. */

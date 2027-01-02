@@ -130,15 +130,19 @@ const withKey = <R>(part: View.Part<string, [], R>, key: string) =>
     return (View.isElementBuilder(built) ? built.key(key) : built) as ReturnType<B["attr"]>
   })
 
+export interface ListAt<P extends string> {
+  <Name extends string, E, T>(
+    form: InView<Name, E, T> & (P extends Path<E>
+      ? [P & Listed<E, P>] extends [never] ? { readonly "~NoListAt": P } : unknown
+      : { readonly "~NoSuchField": P })
+  ): ListParts<`${P}.${number}`>
+}
+
 interface Make {
   <Name extends string, E, T>(
     form: InView<Name, E, T>
   ): <const P extends Path<E>>(path: P & Listed<E, P>) => ListParts<`${P}.${number}`>
-  <const P extends string>(
-    path: P
-  ): <Name extends string, E, T>(
-    form: InView<Name, E, T> & (P extends Path<E> ? unknown : { readonly "~NoSuchField": P })
-  ) => ListParts<`${P}.${number}`>
+  <const P extends string>(path: P): ListAt<P>
   <Name extends string, E, T, const P extends Path<E>>(
     form: InView<Name, E, T>,
     path: P & Listed<E, P>

@@ -13,10 +13,11 @@ export const listedIn = (kind: Kind | undefined): ReadonlyArray<unknown> | undef
 }
 
 /** What is wrong inside a list that one control draws is wrong with the list. */
-export const onTheList = <T>(ast: AST.AST, check: Check<T>, isOne: (path: string) => boolean): Check<T> => {
-  const moved = (draft: unknown) => (found: Found): Found => {
-    const path = around(found.path).findLast((path) => isOne(path) && kindAt(ast, path, draft)?.list !== undefined)
-    return path === undefined ? found : { held: get(draft, found.path), ...found, path }
-  }
-  return (draft, isTaken) => Result.mapError(check(draft, isTaken), (all) => all.map(moved(draft)))
+export const moveOnList = (ast: AST.AST, draft: unknown, isOne: (path: string) => boolean) => (found: Found): Found => {
+  const path = around(found.path).findLast((path) => isOne(path) && kindAt(ast, path, draft)?.list !== undefined)
+  return path === undefined ? found : { held: get(draft, found.path), ...found, path }
 }
+
+/** What is wrong inside a list that one control draws is wrong with the list. */
+export const onTheList = <T>(ast: AST.AST, check: Check<T>, isOne: (path: string) => boolean): Check<T> =>
+  (draft, isTaken) => Result.mapError(check(draft, isTaken), (all) => all.map(moveOnList(ast, draft, isOne)))

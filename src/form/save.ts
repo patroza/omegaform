@@ -68,19 +68,30 @@ const showing: Step<undefined, Renderer.Refs> = (model, _, form) => ({ model, ru
 const FocusRefused = Command.make("OmegaForm.focusRefused", {}, () =>
   moveFocus((_, active, button) => active === button, () => Effect.succeed(ask(showing, undefined))))
 
-const saved = { origin: { "": "saved" } }
+export const answered: Step<unknown> = (model, result) => {
+  const sent = isSent(model) ? model.at["saving"]?.["sent"] : undefined
+  return {
+    model: {
+      ...keeping(model, false, isSent(model) ? { origin: { "": "saved" }, from: { "": sent } } : {}),
+      baseline: isSent(model) ? sent : model.baseline
+    },
+    submitted: { value: result }
+  }
+}
 
-export const answered: Step<unknown> = (model, result) => ({
-  model: { ...keeping(model, false, isSent(model) ? saved : {}), baseline: isSent(model) ? model.at["saving"]?.["sent"] : model.baseline },
-  submitted: { value: result }
-})
+export const failed: Step<ReadonlyArray<Rejection>> = (model, errors) => {
+  const refused = Object.fromEntries(Map.groupBy(errors, ({ path }) => path))
+  return {
+    model: keeping(model, false, isSent(model) ? { refused } : {}),
+    run: errors.length === 0 ? [] : [FocusRefused.make()]
+  }
+}
 
-const failed: Step<Refusal> = (model, { errors, lockedUntil }) => {
-  const run = [FocusRefused.make()]
-  const kept = isSent(model) ? { refused: Object.fromEntries(Map.groupBy(errors, ({ path }) => path)) } : {}
+const rejected: Step<Refusal> = (model, { errors, lockedUntil }, form) => {
+  const next = failed(model, errors, form)
   return lockedUntil === undefined
-    ? { model: keeping(model, false, kept), run }
-    : { model: keeping(model, "locked", kept), run: [...run, Unlock(lockedUntil).make()] }
+    ? next
+    : { model: { ...next.model, busy: "locked" }, run: [...next.run ?? [], Unlock(lockedUntil).make()] }
 }
 
 type Save = (value: never) => Command.Unmatched<unknown, Refusal, never, "Effect">
@@ -96,7 +107,7 @@ export const withSave: {
       // SAFETY: the types of `withSave` say that it takes what the form's schema makes.
       Command.match(save(value as never), {
         onSuccess: (result) => ask(answered, result),
-        onFailure: (refusal) => ask(failed, refusal)
+        onFailure: (refusal) => ask(rejected, refusal)
       })
     ]
   })
@@ -109,7 +120,7 @@ export const withSave: {
       const { submitted, ...rest } = form.submit(model, undefined, spec)
       if (submitted === undefined) return rest
       return {
-        model: keeping(rest.model, true, { saving: { sent: rest.model.draft } }),
+        model: keeping(rest.model, true, { saving: { sent: rest.model.draft, value: submitted.value } }),
         run: [FocusSubmit.make().pipe(Command.map((): Message => ask(send, submitted.value)))]
       }
     },

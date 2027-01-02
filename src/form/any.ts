@@ -14,9 +14,9 @@ import { radioInput } from "../ui/inputs/radio.ts"
 import { selectInput } from "../ui/inputs/select.ts"
 import type { AnyRenderer, Builtins } from "../ui/renderer.ts"
 import { wrapBeside } from "./beside.ts"
-import { branching, isNeeded } from "./branch.ts"
+import { branchesOr, branching, isBranch, isNeeded } from "./branch.ts"
 import { checkboxKit } from "./checkbox.ts"
-import { choiceKit } from "./choice.ts"
+import { choiceKit, offered } from "./choice.ts"
 import { dateKit } from "./date.ts"
 import type { Model, Spec } from "./form.ts"
 import { type Draw, type Field, type Kit, type Mark, passwordKit, textKit } from "./input.ts"
@@ -38,7 +38,7 @@ const sized = (draw: Draw): Draw => (h, field) =>
   draw(h, { ...field, control: (builder) => field.control(builder.attrs({ size: sizeOf(field.kind) })) })
 
 const choosing = (renderer: AnyRenderer): Draw => (h, field) => {
-  const [,, ...more] = field.more ?? []
+  const [,,, ...more] = field.more ?? []
   return choiceKit(renderer).draw(h, { ...field, ...branching(field), more })
 }
 
@@ -122,3 +122,12 @@ export const kitsFor = (own: Readonly<Record<string, AnyRenderer>>) => {
   /** `undefined` for a kind nobody registered. */
   return (kind: string | undefined): Kit | undefined => kind === undefined ? chosen : kits.get(kind)
 }
+
+export { isBranch }
+
+export const asBranch = (given: Kit): Kit => ({
+  ...given,
+  draw: (h, field) => given.draw(h, { ...field, ...branching(field) }),
+  ...(given.more !== undefined && { more: given.more === offered ? branchesOr : given.more }),
+  required: given.required ?? isNeeded
+})

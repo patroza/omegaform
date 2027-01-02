@@ -45,15 +45,19 @@ export const sectionOf = (inside: Inside, given: string): SectionParts => {
   }
 }
 
+export interface SectionAt<P extends string> {
+  <Name extends string, E, T>(
+    form: InView<Name, E, T> & (P extends Path<E>
+      ? [P & Missable<E, P>] extends [never] ? { readonly "~NotOptionalStructAt": P } : unknown
+      : { readonly "~NoSuchField": P })
+  ): SectionParts
+}
+
 interface Optional {
   <Name extends string, E, T>(
     form: InView<Name, E, T>
   ): <const P extends Path<E>>(path: P & Missable<E, P>) => SectionParts
-  <const P extends string>(
-    path: P
-  ): <Name extends string, E, T>(
-    form: InView<Name, E, T> & (P extends Path<E> ? unknown : { readonly "~NoSuchField": P })
-  ) => SectionParts
+  <const P extends string>(path: P): SectionAt<P>
   <Name extends string, E, T, const P extends Path<E>>(
     form: InView<Name, E, T>,
     path: P & Missable<E, P>

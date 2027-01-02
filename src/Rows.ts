@@ -4,6 +4,6 @@
  *
  * Also put `Feedback.status` in such a form, so that screen readers say when a row is gone.
  */
-export { make } from "./form/rows.ts"
-export { optional } from "./form/section.ts"
+export { type ListAt, make } from "./form/rows.ts"
+export { optional, type SectionAt } from "./form/section.ts"
 export type { ListParts, RowPart, SectionParts } from "./form/types.ts"

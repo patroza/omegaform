@@ -12,10 +12,17 @@ export const again = (
   model: Model,
   draft: unknown,
   origin?: { readonly ""?: Origin },
-  changed?: Changed
-): Model =>
-  rekeyed(model, {
+  changed?: Changed,
+  from?: Readonly<Record<string, unknown>>
+): Model => {
+  const kept = from ?? (origin?.[""] === "empty" ? {} : model.at["from"] ?? {})
+  return rekeyed(model, {
     ...begin(draft),
     busy: model.busy,
-    at: { starts: { "": startsIn(model) + 1 }, origin: origin ?? model.at["origin"] ?? {} }
+    at: {
+      starts: { "": startsIn(model) + 1 },
+      origin: origin ?? model.at["origin"] ?? {},
+      ...(Object.keys(kept).length > 0 && { from: kept })
+    }
   }, changed)
+}

@@ -1,6 +1,7 @@
 import { SchemaAST as AST } from "effect"
 import { memoize } from "effect/Function"
 import { everyWord } from "../core/form/all.ts"
+import type { Found } from "../core/form/check.ts"
 import { isHalfDate } from "../core/form/date-words.ts"
 import { HalfDate, HalfNumber, HalfTime } from "../core/form/half.ts"
 import { metaOf, nullableOf } from "../core/form/meta.ts"
@@ -44,8 +45,11 @@ export const metaAt = (form: Spec, model: Model, path: string): FieldMeta | unde
 }
 
 /** What a control needs that keeps its own text, such as when to drop it, and the metadata of its field. */
-export const around = (form: Spec, model: Model, path: string) => {
-  return [startsIn(model), metaAt(form, model, path), ...branchesOr(form, model, path)] as const
+export const around = (form: Spec, model: Model, path: string, found: ReadonlyArray<Found>) => {
+  const errors = found
+    .filter((one) => one.path === path)
+    .flatMap((issue) => form.say?.(issue, model, form, everyWord) ?? [])
+  return [startsIn(model), metaAt(form, model, path), errors, ...branchesOr(form, model, path)] as const
 }
 
 export const drawnWhole = (kindName: string, renderer: AnyRenderer): Draw => {
@@ -54,7 +58,7 @@ export const drawnWhole = (kindName: string, renderer: AnyRenderer): Draw => {
     const field = { ...given, ...branching(given) }
     const { attrs, change, id, more, says, value } = field
     // SAFETY: `around` made it.
-    const [start, meta, ...choices] = more as ReturnType<typeof around>
+    const [start, meta, errors, ...choices] = more as ReturnType<typeof around>
     const { options, ...choice } = choicesOf({ ...field, more: choices })
     const pending = (isHalfNumber(value) && isNumeric(field)) || isHalfTime(value) ? value : undefined
     const all = {
@@ -62,7 +66,7 @@ export const drawnWhole = (kindName: string, renderer: AnyRenderer): Draw => {
       kind: kindName,
       hint: says.hint,
       tip: says.tip,
-      errors: says.error ? [says.error] : [],
+      errors,
       hintId: `${id}-hint`,
       tipId: `${id}-tip`,
       errorId: `${id}-error`,
@@ -89,7 +93,7 @@ export const drawnWhole = (kindName: string, renderer: AnyRenderer): Draw => {
 }
 
 export const brings: Brings = (form, from, page) =>
-  leavingFirst(days(unions(items(form, from, page)), from, page))
+  leavingFirst(days(unions(items(form, from, page))))
 
 const ownKit = memoize((renderer: AnyRenderer): Kit => ({
   draw: drawnWhole("own", renderer),

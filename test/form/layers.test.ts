@@ -117,7 +117,7 @@ const above = {
     "form/input",
     "form/unions"
   ],
-  "form/unions": ["core/form/unions", "form/form"],
+  "form/unions": ["core/form/branch", "core/form/rows", "core/form/unions", "form/form"],
   "form/rows": ["core/form/row-edits", "core/form/draft", "core/form/read", "core/form/rows", "core/form/rows-words", "form/classes", "form/form", "form/parts-at"],
   "form/look": ["form/classes", "form/form", "form/input"],
   "form/summary": ["form/classes"],

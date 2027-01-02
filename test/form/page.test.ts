@@ -291,7 +291,7 @@ describe("what an input brings to its form", () => {
     it.effect("the choice of a branch brings how each branch says empty", () =>
       Effect.gen(function*() {
         const play = yield* playing((form) => [
-          branch(form, "by"),
+          branch(form, "by" as never) as never,
           Input.text(form, "by.note" as never) as never
         ])
         yield* play.type(box("Note (optional)"), "")

@@ -64,7 +64,11 @@ const declarationOf = (node: ESTree.IdentifierReference | ESTree.BindingIdentifi
   declaredIn(programOf(node)).get(node.name)
     ?.filter(({ block, declarator }) => isInside(node, block) && !isInside(node, declarator))
     // Of the blocks around a node, the innermost starts last.
-    .reduce((nearest, declared) => declared.block.range[0] >= nearest.block.range[0] ? declared : nearest)
+    .reduce<Declared | undefined>(
+      (nearest, declared) =>
+        nearest === undefined || declared.block.range[0] >= nearest.block.range[0] ? declared : nearest,
+      undefined
+    )
 
 const partOf = (module: string, name: string): Part => ({
   module,
@@ -140,9 +144,12 @@ const resolve = (node: Node, seen: ReadonlyArray<Node>): Part | undefined => {
     return memberOf(resolve(object, next), key)
   }
   if (node.type !== "CallExpression") return undefined
-  if (node.callee.type === "MemberExpression" && calledName(node) === "pipe") {
-    const part = resolve(node.callee.object, next)
-    return part && node.arguments.map((argument) => resolve(argument, next)).reduce(changed, part)
+  if (calledName(node) === "pipe") {
+    const [first, ...rest] = node.callee.type === "MemberExpression"
+      ? [node.callee.object, ...node.arguments]
+      : node.arguments
+    const part = first === undefined ? undefined : resolve(first, next)
+    return part && rest.map((argument) => resolve(argument, next)).reduce(changed, part)
   }
   const part = resolve(node.callee, next)
   return part && called(part, node, next)
