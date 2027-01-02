@@ -1,5 +1,6 @@
 // Compile-time checks, run by `pnpm check`. Nothing here executes.
 import { Schema } from "effect"
+import type { Html } from "effect/ui/html"
 import * as Field from "../../src/Field.ts"
 import type * as Form from "../../src/Form.ts"
 import { make } from "./forms.ts"
@@ -18,6 +19,16 @@ const OwnerForm = make("OwnerForm", Schema.Struct({
 type ViewOf<F> = F extends Form.Form<infer Name, infer T, infer E> ? Form.View<Name, T, E> : never
 declare const form: ViewOf<typeof OwnerForm>
 declare const index: number
+
+export const elements = (h: Html.H<never>) => {
+  const { input, textarea } = Field.make(form, "name")
+  input(h.input)
+  textarea(h.textarea).attrs({ rows: "4" })
+  // @ts-expect-error a textarea has its own part
+  input(h.textarea)
+  // @ts-expect-error not a textarea
+  textarea(h.input)
+}
 
 export const parts = () => {
   const name: Field.FieldPart = Field.make(form, "name")

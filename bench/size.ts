@@ -100,7 +100,7 @@ export const entries = {
   },
   "a text and a field of your own": {
     uses: [],
-    limit: [6290, 16001],
+    limit: [6299, 16009],
     code: modules(`${text}, Field.make(form, "email").input(h.input)`)
   },
   "a text and a date": { uses: ["dates"], limit: [8188, 17948], code: modules(`${text}, Input.date(form, "email")`) },
@@ -157,7 +157,7 @@ export const entries = {
   },
   "many inputs and rows, saved": {
     uses: ["number", "dates", "choices", "rows", "save"],
-    limit: [15859, 26361],
+    limit: [15870, 26374],
     code: modules(
       `${text}, Input.number(form, "age"), Input.date(form, "email"), Input.branch(form, "message"),
         Input.range(form, "age"), Input.textarea(form, "message"), Field.make(form, "name").input(h.input),
@@ -173,7 +173,7 @@ export const entries = {
   },
   "OmegaForm with one field": {
     uses: ["number", "dates", "select", "choices", "rows", "autogen", "summary", "status", "save", "posts", "shared"],
-    limit: [40432, 51124],
+    limit: [40446, 51136],
     code: full
   }
 } satisfies Readonly<Record<string, Entry>>

@@ -1,4 +1,5 @@
 import { Predicate } from "effect"
+import type * as View from "effect/ui/View"
 import { isRequired, kindAt, kindOf, placesAt, tagsOf } from "../core/form/read.ts"
 import { type At, child, get, type Path } from "../core/path.ts"
 import type { Holds, Tagged, TagOf } from "../core/shape.ts"
@@ -18,21 +19,17 @@ const partsOf = ({ form, found, model, page }: Inside, given: string, { validate
   const value = Predicate.isString(held) ? held : ""
   const errors = found.filter((one) => one.path === path).map((one) => form.say?.(one, model, form) ?? "")
   const required = place !== undefined && isRequired(place)
-  const [id, errorId] = [form.idOf?.(path) ?? page.id("field", given), page.id("error", given)]
+  const id = form.idOf?.(path) ?? page.id("field", given)
+  const errorId = page.id("error", given)
   const isWrong = errors.length > 0
   const onInput = ({ value }: { readonly value: string }) => ask(change, { path: given, value })
-  return {
-    value,
-    label: labelOf(form, path, place && kindOf(place)),
-    required,
-    errors,
-    id,
-    errorId,
-    input: page.part("input", (b) =>
+  const partOf = <Tag extends "input" | "textarea">(tag: Tag, type?: "text"): View.Part<Tag, []> =>
+    // SAFETY: a textarea holds its text and tells its edits as an input does.
+    page.part(tag as "input", (b) =>
       b.attrs({
         id,
         name: path,
-        type: "text",
+        type,
         "aria-required": required ? "true" : undefined,
         "aria-invalid": isWrong ? "true" : undefined,
         "aria-describedby": isWrong ? errorId : undefined
@@ -41,7 +38,16 @@ const partsOf = ({ form, found, model, page }: Inside, given: string, { validate
         .value(value)
         .on("input", onInput)
         .on("change", onInput)
-        .on("blur", () => validateOnBlur === true ? ask(leave, { path: given }) : undefined))
+        .on("blur", () => validateOnBlur === true ? ask(leave, { path: given }) : undefined)) as never
+  return {
+    value,
+    label: labelOf(form, path, place && kindOf(place)),
+    required,
+    errors,
+    id,
+    errorId,
+    input: partOf("input", "text"),
+    textarea: partOf("textarea")
   }
 }
 

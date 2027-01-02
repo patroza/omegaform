@@ -232,6 +232,7 @@ const above = {
   ],
   "form/follow": ["core/form/starts", "form/form", "form/lock", "form/reset"],
   "form/hydration": ["core/form/json", "form/form"],
+  "form/native-post": ["form/form"],
   "form/reset": ["core/form/draft", "core/form/starts", "form/form"],
   "form/question": ["form/form", "form/reset"],
   "form/leaving": ["form/unsaved"],
