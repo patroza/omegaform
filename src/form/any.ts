@@ -38,7 +38,7 @@ const sized = (draw: Draw): Draw => (h, field) =>
   draw(h, { ...field, control: (builder) => field.control(builder.attrs({ size: sizeOf(field.kind) })) })
 
 const choosing = (renderer: AnyRenderer): Draw => (h, field) => {
-  const [,, ...more] = field.more ?? []
+  const [,,, ...more] = field.more ?? []
   return choiceKit(renderer).draw(h, { ...field, ...branching(field), more })
 }
 
@@ -125,9 +125,9 @@ export const kitsFor = (own: Readonly<Record<string, AnyRenderer>>) => {
 
 export { isBranch }
 
-export const asBranch = (given: Kit): Kit => ({
+export const asBranch = /* @__PURE__ */ memoize((given: Kit): Kit => ({
   ...given,
   draw: (h, field) => given.draw(h, { ...field, ...branching(field) }),
   ...(given.more !== undefined && { more: given.more === offered ? branchesOr : given.more }),
   required: given.required ?? isNeeded
-})
+}))

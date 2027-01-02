@@ -67,5 +67,9 @@ export const choiceKit = memoize((renderer: AnyRenderer): Kit => ({
   more: offered
 }))
 
-export const choiceWith = <V>(renderer: Renderer<V>, args: ReadonlyArray<unknown>, kitFor = choiceKit): never =>
-  callWith(kitFor(renderer), args)
+export const choiceWith = <V>(renderer: Renderer<V>, args: ReadonlyArray<unknown>, kitFor = choiceKit): never => {
+  const kit = kitFor(renderer)
+  // SAFETY: `AutoGen.withInputs` passes `adjust` on options when drawing a union branch.
+  const adjust = (args[2] as { readonly adjust?: (kit: Kit) => Kit } | undefined)?.adjust
+  return callWith(adjust ? adjust(kit) : kit, args)
+}

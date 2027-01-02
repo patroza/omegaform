@@ -9,38 +9,33 @@ interface Listed {
 }
 
 const leavingOut = (form: Spec, lists: BlankRows): Spec => {
-  const withAst = (ast: AST.AST, inner: Spec["check"]) => {
-    // Every part of a page that shows what is wrong asks about the same draft.
-    let last: readonly [draft: unknown, filled: Filled] | undefined
-    const filled: Fill = (draft) => {
-      if (last === undefined || last[0] !== draft) last = [draft, withoutBlank(ast, draft, lists)]
-      return last[1]
-    }
-    const check: Spec["check"] = (draft, isTaken) => {
-      const left = filled(draft)
-      return Result.mapError(inner(left.draft, isTaken), (all) => all.map((found) => onPage(left, found)))
-    }
-    const reset = () => {
-      last = undefined
-    }
-    return { check, filled, reset }
+  // Every part of a page that shows what is wrong asks about the same draft.
+  let last: readonly [draft: unknown, filled: Filled] | undefined
+  const filledFor = (ast: AST.AST): Fill => (draft) => {
+    if (last === undefined || last[0] !== draft) last = [draft, withoutBlank(ast, draft, lists)]
+    return last[1]
   }
-  const own = withAst(form.ast, form.check)
+  const checkFor = (ast: AST.AST, inner: Spec["check"]): Spec["check"] => (draft, isTaken) => {
+    const left = filledFor(ast)(draft)
+    return Result.mapError(inner(left.draft, isTaken), (all) => all.map((found) => onPage(left, found)))
+  }
+  const filled = filledFor(form.ast)
   return {
     ...form,
-    check: own.check,
-    filled: own.filled,
-    recheck: (inner, ast) => {
-      const before = form.recheck?.(inner, ast)
-      return withAst(ast, before?.check ?? inner)
-    },
+    check: checkFor(form.ast, form.check),
+    filled,
+    recheck: (inner, ast) => ({
+      check: checkFor(ast, form.recheck?.(inner, ast).check ?? inner),
+      filled: filledFor(ast)
+    }),
     submit: (model, value, now, props) => {
       if (model.busy) return { model }
       // A default may have changed since this draft was looked at, even by another form.
-      own.reset()
-      const filled = now.filled ?? own.filled
+      last = undefined
       // Only a valid form loses its blank rows on the page: the errors of a save name the rows it got.
-      const left = Result.isSuccess(now.check(model.draft)) ? keepOnly(model, filled(model.draft)) : model
+      const left = Result.isSuccess(now.check(model.draft))
+        ? keepOnly(model, (now.filled ?? filled)(model.draft))
+        : model
       const next = form.submit(left, value, now, props)
       // Enter in a row left out takes the focus away with it.
       return left === model ? next : { ...next, run: [...next.run ?? [], FocusSubmit.make()] }
