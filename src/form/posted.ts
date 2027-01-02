@@ -143,7 +143,8 @@ export const withPosts = <F extends { readonly form: Spec }>(
           rejected.length > 0 ? [[path, { instead: [], rejected } satisfies Left] as const] : []
         )
       )
-      const next = form.submit({ ...model, at: { ...at, posted } }, value, now, props)
+      const before = Object.keys(posted).length > 0 ? { ...at, posted } : at
+      const next = form.submit({ ...model, at: before }, value, now, props)
       if (next.submitted === undefined && !next.model.busy) return next
       const { posted: __, ...after } = next.model.at
       return { ...next, model: { ...next.model, at: after } }
