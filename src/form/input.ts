@@ -19,8 +19,6 @@ export interface Options {
   readonly required?: boolean
   readonly validateOnBlur?: boolean
   readonly attrs?: Attrs
-  /** Internal: adjusts a kit when drawn through `AutoGen.withInputs` for a union branch. */
-  readonly adjust?: (kit: Kit) => Kit
 }
 
 /** What the form knows about a field. The field is drawn again only when some of it changes. */
@@ -183,8 +181,7 @@ const inputOf = /* @__PURE__ */ perForm((key) => {
     init: () => null,
     update: ($) => $.model,
     view: (h) => {
-      const { kit: givenKit, options } = h.props
-      const kit = options.adjust?.(givenKit) ?? givenKit
+      const { kit, options } = h.props
       const { form, found, model } = h.reads.form
       const path = pathIn(model, h.props.path)
       // Its row is gone, and so will the field be on the next draw.

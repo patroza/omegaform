@@ -55,13 +55,9 @@ export const remembering = (settle: Rules["settle"]): Rules["settle"] & {} => (a
 export const isGiven = ({ at, baseline, draft, ...model }: Model, path: string): boolean => {
   if (model.edited.includes(path)) return true
   if (model.edited.some((one) => contains(one, path) && one in (at["gone"] ?? {}))) return false
-  const { blanks: held, from, given = {}, origin } = at
+  const { from, given = {}, origin } = at
   if (path in given && Equal.equals(given[path], get(draft, path))) return true
-  if (origin?.[""] === "empty") return false
+  const source = origin?.[""] === "empty" ? undefined : from?.[""]
   const then = atStart({ ...model, at, baseline, draft }, path)
-  // SAFETY: only `posted` writes here.
-  const blanks = held?.[""] as Readonly<Record<string, unknown>> | undefined
-  if (blanks !== undefined && then in blanks && Equal.equals(blanks[then], get(draft, path))) return true
-  const source = from?.[""]
   return source !== undefined && has(source, then) && Equal.equals(get(source, then), get(draft, path))
 }

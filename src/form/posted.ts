@@ -36,7 +36,7 @@ const saidOf = (issue: ValidationIssue) =>
 const same = (one: ValidationIssue, other: ValidationIssue) => JSON.stringify(one) === JSON.stringify(other)
 
 const drawnAgain = (form: Spec, model: Model, posted: Posted): Model => {
-  const { baseline, blanks, draft, errors, kept, rejected = [] } = posted
+  const { baseline, draft, errors, from, kept, rejected = [] } = posted
   const now = Result.match(errorsOf(form, draft), { onSuccess: () => [], onFailure: (all) => all })
   const instead = errors.filter((error) => !now.some((one) => same(one, error)))
   const refused = rejected.map((error) => ({
@@ -63,7 +63,7 @@ const drawnAgain = (form: Spec, model: Model, posted: Posted): Model => {
     shown: [...new Set([...paths, ...lists])],
     at: {
       ...model.at,
-      ...(blanks !== undefined && { blanks: { "": blanks } }),
+      ...(from !== undefined && { from: { "": from } }),
       posted: Object.fromEntries([...instead, ...refused].map(({ path }) => [path, leftAt(path)]))
     }
   }
@@ -73,16 +73,15 @@ const drawnAgain = (form: Spec, model: Model, posted: Posted): Model => {
 const marksOf = ({ attrs, kind, path, value }: Field, marked: Mark | undefined) => {
   const [declared] = kind?.steps ?? []
   const isOpen = !isLocked(attrs)
-  const tagText = Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value)
-    ? String(value)
-    : ""
   return [
     // An unticked box sends nothing, as one that isn't on the page.
     ...(isOpen && declared !== undefined && metaOf(declared)?.type === "boolean" ? [["box", ""] as const] : []),
     // `9pm` is a time here, and any text elsewhere.
     ...(isOpen && marked === "time" ? [["time", ""] as const] : []),
     // The fields sent are those of the branch on the page, also when people chose another one.
-    ...(isOpen && segments(path).at(-1) === "_tag" ? [["drawn", tagText] as const] : []),
+    ...(isOpen && segments(path).at(-1) === "_tag"
+      ? [["drawn", Predicate.isString(value) || Predicate.isNumber(value) || Predicate.isBoolean(value) ? `${value}` : ""] as const]
+      : []),
     // The schema may say it is plain text. Also when it is disabled: its initial value doesn't go back either.
     ...(marked === "secret" || attrs["type"]?.toLowerCase() === "password" ? [["secret", ""] as const] : [])
   ]
@@ -137,15 +136,15 @@ export const withPosts = <F extends { readonly form: Spec }>(
     lacks: (model) => form.lacks?.(model) === true || leftIn(model).some(([, { instead }]) => instead.length > 0),
     // From here on the page itself says what is wrong. Server rejections stay until edited or a valid submit runs.
     submit: (model, value, now, props) => {
-      if (model.busy) return form.submit(model, value, now, props)
+      if (model.busy) return { model }
       const { posted: _, ...at } = model.at
-      const kept = Object.fromEntries(
+      const posted = Object.fromEntries(
         leftIn(model).flatMap(([path, { rejected }]) =>
           rejected.length > 0 ? [[path, { instead: [], rejected } satisfies Left] as const] : []
         )
       )
-      const before = Object.keys(kept).length > 0 ? { ...model, at: { ...at, posted: kept } } : { ...model, at }
-      const next = form.submit(before, value, now, props)
+      const before = Object.keys(posted).length > 0 ? { ...at, posted } : at
+      const next = form.submit({ ...model, at: before }, value, now, props)
       if (next.submitted === undefined && !next.model.busy) return next
       const { posted: __, ...after } = next.model.at
       return { ...next, model: { ...next.model, at: after } }

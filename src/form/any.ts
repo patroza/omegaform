@@ -125,9 +125,9 @@ export const kitsFor = (own: Readonly<Record<string, AnyRenderer>>) => {
 
 export { isBranch }
 
-export const asBranch = (given: Kit): Kit => ({
+export const asBranch = /* @__PURE__ */ memoize((given: Kit): Kit => ({
   ...given,
   draw: (h, field) => given.draw(h, { ...field, ...branching(field) }),
   ...(given.more !== undefined && { more: given.more === offered ? branchesOr : given.more }),
   required: given.required ?? isNeeded
-})
+}))
