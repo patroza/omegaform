@@ -128,7 +128,11 @@ export const Message = Schema.TaggedStruct("Asked", {
   step: Schema.declare((_): _ is Step<never> => true),
   value: Schema.Unknown
 })
-export type Message = typeof Message.Type
+export interface Message {
+  readonly _tag: "Asked"
+  readonly step: Step<never>
+  readonly value: unknown
+}
 
 // SAFETY: the form hands the value back to the step it came with.
 export const ask = <V, R>(step: Step<V, R>, value: V): Message => Message.make({ step: step as never, value })
