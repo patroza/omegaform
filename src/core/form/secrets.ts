@@ -120,7 +120,7 @@ const secretAround = (ast: AST.AST, draft: unknown, path: string): string | unde
   })
 }
 
-/** The check of a form with secrets. It says where a secret is wrong, and never what is in it. */
+/** Marks what is wrong with a secret, so that no text of ours quotes it. A message of the schema is shown as it is. */
 export const hiding = <T>(ast: AST.AST, check: Check<T>): Check<T> => (draft, isTaken) =>
   Result.mapError(check(draft, isTaken), (all) =>
     all.map((found): Found => {
