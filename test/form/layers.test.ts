@@ -197,11 +197,13 @@ const above = {
   "form/choice-inputs": ["form/choice", "form/press"],
   "form/press": ["form/form"],
   "form/save": [
+    "form/lock",
     "form/press",
     "core/form/model",
     "form/form"
   ],
   "form/blank": ["core/form/blank", "form/form", "form/save"],
+  "form/lock": ["form/form"],
   "form/rejected": [],
   "form/write": ["core/form/row-edits", "form/form"],
   "core/form/posted": [
@@ -228,7 +230,7 @@ const above = {
     "form/attrs",
     "form/form"
   ],
-  "form/follow": ["core/form/starts", "form/form", "form/reset"],
+  "form/follow": ["core/form/starts", "form/form", "form/lock", "form/reset"],
   "form/hydration": ["core/form/json", "form/form"],
   "form/reset": ["core/form/draft", "core/form/starts", "form/form"],
   "form/question": ["form/form", "form/reset"],

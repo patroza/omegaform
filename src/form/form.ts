@@ -299,7 +299,7 @@ const component = (form: Spec) =>
           "data-omega-form": "submit",
           type: "submit",
           "aria-disabled": model.busy ? "true" : undefined,
-          "data-loading": model.busy ? "" : undefined
+          "data-loading": model.busy === true ? "" : undefined
         })
           // A field that is left can draw an error above the button and move it from under the pointer, and the click
           // is lost.
@@ -316,7 +316,7 @@ const component = (form: Spec) =>
         values: used.values?.(model.draft) ?? model.draft,
         isDirty: !Equal.equals(model.draft, model.baseline),
         submitted: model.submitted,
-        saving: model.busy,
+        saving: model.busy === true,
         submit: form.dress?.(submit, "submit") ?? submit
       }
     }

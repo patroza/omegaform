@@ -6,8 +6,14 @@ import type { Said } from "../core/form/words.ts"
 import type { Params } from "../core/trans.ts"
 import type { Found } from "../core/form/check.ts"
 import { ask, fromSpec, type Message, type Model, Root, type Spec, type Step, SubmitButton, toWrong } from "./form.ts"
+import { closing, Unlock } from "./lock.ts"
 import { leavingFirst } from "./press.ts"
 import type { Saved, SaveWith, ValueOf } from "./types.ts"
+
+interface Refusal {
+  readonly errors: ReadonlyArray<Rejection>
+  readonly lockedUntil?: Effect.Effect<void> | undefined
+}
 
 interface Rejection {
   readonly path: string
@@ -25,7 +31,7 @@ const refusals = (model: Model): ReadonlyArray<Found> =>
   )
 
 /** What the state keeps while it saves: `sent`, and after a refusal: `refused`. A reset forgets both. */
-const keeping = (model: Model, busy: boolean, kept: Model["at"]): Model => {
+const keeping = (model: Model, busy: Model["busy"], kept: Model["at"]): Model => {
   const { refused: _, saving: __, ...at } = model.at
   return { ...model, busy, at: { ...at, ...kept } }
 }
@@ -81,7 +87,14 @@ export const failed: Step<ReadonlyArray<Rejection>> = (model, errors) => {
   }
 }
 
-type Save = (value: never) => Command.Unmatched<unknown, { readonly errors: ReadonlyArray<Rejection> }, never, "Effect">
+const rejected: Step<Refusal> = (model, { errors, lockedUntil }, form) => {
+  const next = failed(model, errors, form)
+  return lockedUntil === undefined
+    ? next
+    : { model: { ...next.model, busy: "locked" }, run: [...next.run ?? [], Unlock(lockedUntil).make()] }
+}
+
+type Save = (value: never) => Command.Unmatched<unknown, Refusal, never, "Effect">
 
 /** Saves the values once they are right. `Submitted` then has what the command answered. */
 export const withSave: {
@@ -94,13 +107,14 @@ export const withSave: {
       // SAFETY: the types of `withSave` say that it takes what the form's schema makes.
       Command.match(save(value as never), {
         onSuccess: (result) => ask(answered, result),
-        onFailure: ({ errors }) => ask(failed, errors)
+        onFailure: (refusal) => ask(rejected, refusal)
       })
     ]
   })
   // SAFETY: only what a submit does changes.
   return fromSpec(leavingFirst({
     ...form,
+    through: closing(form.through),
     submit: (model, _, spec) => {
       if (model.busy) return { model }
       const { submitted, ...rest } = form.submit(model, undefined, spec)

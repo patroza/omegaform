@@ -25,7 +25,7 @@ export const withQuestion = <F extends { readonly form: Spec }>(
       report: ({ at, baseline, busy, draft }, props: Props, id) => ({
         form: id("form"),
         dirty: asks(props) && !Equal.equals(draft, baseline),
-        saving: asks(props) && busy,
+        saving: asks(props) && busy === true,
         // A save that was refused leaves this, also without a reason.
         refused: asks(props) && at["refused"] !== undefined
       }),

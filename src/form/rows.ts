@@ -51,7 +51,8 @@ const takeOut: Step<string, Renderer.Refs> = (model, given, form) => {
   const path = pathIn(model, given)
   // The second of two quick clicks.
   if (path === undefined) return { model }
-  const [list, index] = [parentOf(path), Number(segments(path).at(-1))]
+  const list = parentOf(path)
+  const index = Number(segments(path).at(-1))
   const left = keysOf(model, list).keys.length - 1
   return {
     model: announced(removeRow(form, model, list, index), { row: index + 1, left }),
@@ -71,7 +72,7 @@ export const buttonsFor = (inside: Inside) => (
 ) =>
   dressOf(inside)(inside.page.part("button", (b) =>
     b.attrs({ "data-omega-form": mark, type: "button", ...attrs })
-      .disabled(inside.model.busy)
+      .disabled(inside.model.busy !== false)
       // Leaving a field may draw its error, and move the button away before the click ends.
       .on("mousedown", () => undefined, { preventDefault: "always" })
       .on("click", message)), mark)
