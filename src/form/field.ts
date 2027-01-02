@@ -19,7 +19,8 @@ const partsOf = ({ form, found, model, page }: Inside, given: string, { validate
   const value = Predicate.isString(held) ? held : ""
   const errors = found.filter((one) => one.path === path).map((one) => form.say?.(one, model, form) ?? "")
   const required = place !== undefined && isRequired(place)
-  const [id, errorId] = [form.idOf?.(path) ?? page.id("field", given), page.id("error", given)]
+  const id = form.idOf?.(path) ?? page.id("field", given)
+  const errorId = page.id("error", given)
   const isWrong = errors.length > 0
   const onInput = ({ value }: { readonly value: string }) => ask(change, { path: given, value })
   const partOf = <Tag extends "input" | "textarea">(tag: Tag, type?: "text"): View.Part<Tag, []> =>
