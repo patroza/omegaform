@@ -1,5 +1,6 @@
-import { type Redacted, Schema } from "effect"
-import { UiSchema, type View } from "effect/ui"
+import type { Attrs } from "../form/attrs.ts"
+import type { Redacted } from "effect"
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { DateParts } from "../core/date.ts"
 import type { FieldMeta } from "../core/meta.ts"
@@ -7,16 +8,11 @@ import type { Limits } from "../core/number.ts"
 import type { Choice, ChoiceOption, ChoiceTexts, ChoiceValue, FieldOption } from "../core/options.ts"
 import type { At, Each, Path } from "../core/path.ts"
 import type { Same } from "../core/shape.ts"
-import type { Classes } from "./classes.ts"
+import type { Classes } from "../form/classes.ts"
+import type { Message as InputMessage } from "../form/form.ts"
 
-export const InputMessage = UiSchema.TaggedEnum({
-  Changed: { value: Schema.Unknown },
-  Cleared: {},
-  Left: {}
-})
-export type InputMessage = typeof InputMessage.Type
+export type { InputMessage }
 export type Drawn = View.Content<InputMessage>
-export type Attrs = Readonly<Record<string, string | undefined>>
 
 type InputType =
   | "text"
@@ -122,6 +118,8 @@ export interface Field<V> {
   readonly start: number
   readonly change: (value: V) => InputMessage
   readonly clear: () => InputMessage
+  /** `false` when the field holds the very value that `clear` would write. */
+  readonly canClear: boolean
   /** Text that isn't a number or a time yet, such as `-` or `9:`. `value` is `undefined` meanwhile. */
   readonly pendingText: string | undefined
   readonly pendingNumber: [V] extends [number] ? (text: string) => InputMessage : never
