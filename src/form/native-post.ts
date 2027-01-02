@@ -22,6 +22,8 @@ const Post = Command.make("OmegaForm.post", {}, () =>
 /**
  * Lets the browser post the form once it is right, as it does before the code of the page has loaded: to the `action`
  * of the form, and on to the page that answers. Only what has a `name` is sent, and not the button that was pressed.
+ *
+ * Inside a `Leaving`, give the form `askBeforeLeaving: false`: a post leaves the page too, and the browser would ask.
  */
 export const withNativePost = <F extends { readonly form: Spec }>({ form }: F): F =>
   // SAFETY: the form takes and gives the same values.
